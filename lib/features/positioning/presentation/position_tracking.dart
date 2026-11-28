@@ -32,6 +32,12 @@ class PositionTracking extends ChangeNotifier {
   /// "inside" again. Drives the red banner on the main screen.
   bool outsideZone = false;
 
+  /// Xe chốt đoàn: checkpoint just reached ("21K · CP2 (km 10)"). Shown as a
+  /// toast for [_broomToastFor], then cleared.
+  String? broomArrival;
+  Timer? _broomTimer;
+  static const _broomToastFor = Duration(seconds: 15);
+
   void selectEvent(String? eventId) {
     if (_eventId == eventId) return;
     stop();
@@ -196,8 +202,18 @@ class PositionTracking extends ChangeNotifier {
     _sending = true;
     _lastSent = now;
     try {
-      final zone = await _api.report(eventId, position);
+      final receipt = await _api.report(eventId, position);
       if (generation != _generation) return;
+      final zone = receipt.zone;
+      final reached = receipt.broomCheckpoint;
+      if (reached != null) {
+        broomArrival = reached;
+        _broomTimer?.cancel();
+        _broomTimer = Timer(_broomToastFor, () {
+          broomArrival = null;
+          notifyListeners();
+        });
+      }
       // "uncertain" (GPS accuracy straddles the edge) keeps the last state so
       // the banner does not flicker at the zone boundary.
       if (zone == 'outside') {
@@ -268,6 +284,7 @@ class PositionTracking extends ChangeNotifier {
 
   @override
   void dispose() {
+    _broomTimer?.cancel();
     _generation++;
     enabled = false;
     outsideZone = false;

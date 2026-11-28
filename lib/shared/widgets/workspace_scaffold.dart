@@ -117,6 +117,45 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
 
   /// Persistent red banner while the server says this user is outside the
   /// assigned zone. It cannot be dismissed; it goes away on the next "inside".
+  /// Xe chốt đoàn: "Đã tới checkpoint …" for a few seconds after the server
+  /// records the arrival. Runners still behind it are set to DNF by the server.
+  Widget _broomArrivalToast() => ListenableBuilder(
+    listenable: _tracking,
+    builder: (context, _) {
+      final checkpoint = _tracking.broomArrival;
+      if (checkpoint == null) return const SizedBox.shrink();
+      return SafeArea(
+        bottom: false,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Material(
+            color: AppColors.success,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Row(
+                children: [
+                  const Icon(Icons.flag_outlined, color: Colors.white),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Đã tới checkpoint $checkpoint',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _outsideZoneToast() => ListenableBuilder(
     listenable: _tracking,
     builder: (context, _) => !_tracking.outsideZone
@@ -306,7 +345,15 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     body: Stack(
       children: [
         Positioned.fill(child: widget.body),
-        Positioned(top: 0, left: 0, right: 0, child: _outsideZoneToast()),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [_outsideZoneToast(), _broomArrivalToast()],
+          ),
+        ),
       ],
     ),
   );

@@ -120,17 +120,64 @@ class CheckInController extends ChangeNotifier {
     offline = offline || loaded.offline;
   }
 
-  Future<CheckInResult?> submit(String value, {required bool fromQr}) async {
+  /// Lượt quét bị máy chủ chặn vì ngoài giờ nhận kit; màn hình hỏi lý do rồi gọi [submitOutsideWindow].
+  CheckInInput? outsideWindowInput;
+  String? outsideWindowMessage;
+
+  Future<CheckInResult?> submit(
+    String value, {
+    required bool fromQr,
+    bool byIdNumber = false,
+    String? proxyName,
+    String? proxyIdNumber,
+  }) async {
     if (busy || selected == null || _disposed) return null;
+    final eventId = selected!.eventId;
+    final CheckInInput input;
+    try {
+      input =
+          (fromQr
+                  ? CheckInInput.qr(eventId, value)
+                  : byIdNumber
+                  ? CheckInInput.idNumber(eventId, value)
+                  : CheckInInput.manual(eventId, value))
+              .withHandover(proxyName: proxyName, proxyIdNumber: proxyIdNumber);
+    } catch (e) {
+      error = e.toString();
+      lastResult = null;
+      notifyListeners();
+      return null;
+    }
+    return _send(input);
+  }
+
+  /// Gửi lại lượt quét vừa bị chặn, kèm lý do phát kit ngoài giờ.
+  Future<CheckInResult?> submitOutsideWindow(String reason) async {
+    final input = outsideWindowInput;
+    if (input == null) return null;
+    if (reason.trim().isEmpty) {
+      error = 'Nhập lý do phát kit ngoài giờ.';
+      notifyListeners();
+      return null;
+    }
+    return _send(input.withHandover(outsideWindowReason: reason));
+  }
+
+  void cancelOutsideWindow() {
+    outsideWindowInput = null;
+    outsideWindowMessage = null;
+    notifyListeners();
+  }
+
+  Future<CheckInResult?> _send(CheckInInput input) async {
+    if (busy || _disposed) return null;
     busy = true;
     error = null;
     lastResult = null;
+    outsideWindowInput = null;
+    outsideWindowMessage = null;
     notifyListeners();
     try {
-      final eventId = selected!.eventId;
-      final input = fromQr
-          ? CheckInInput.qr(eventId, value)
-          : CheckInInput.manual(eventId, value);
       final result = await repository.checkIn(input);
       if (_disposed) return null;
       lastResult = result;
@@ -145,6 +192,14 @@ class CheckInController extends ChangeNotifier {
         ];
       }
       return result;
+    } on AppException catch (e) {
+      if (e.code == CheckInInput.outsideWindowCode) {
+        outsideWindowInput = input;
+        outsideWindowMessage = e.message;
+      } else {
+        error = e.toString();
+      }
+      return null;
     } catch (e) {
       error = e.toString();
       return null;

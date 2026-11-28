@@ -33,7 +33,12 @@ class PositioningApi {
 
   PositioningApi(this.token) : _api = ApiClient();
 
-  Future<String?> report(String eventId, Position position) async {
+  /// Sends one GPS sample. [broomCheckpoint] is set (xe chốt đoàn only) when
+  /// this sample reached a checkpoint for the first time.
+  Future<({String? zone, String? broomCheckpoint})> report(
+    String eventId,
+    Position position,
+  ) async {
     final result = await _api.post(
       ApiEndpoints.positioning(eventId, 'positions'),
       token: token,
@@ -44,7 +49,12 @@ class PositioningApi {
         'capturedAtUtc': position.timestamp.toUtc().toIso8601String(),
       },
     );
-    return result is Map ? result['zoneStatus'] as String? : null;
+    return result is Map
+        ? (
+            zone: result['zoneStatus'] as String?,
+            broomCheckpoint: result['broomCheckpoint'] as String?,
+          )
+        : (zone: null, broomCheckpoint: null);
   }
 
   /// Checks in with the organizer's rotating QR. Throws [AppException] with

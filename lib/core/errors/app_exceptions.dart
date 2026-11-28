@@ -2,7 +2,10 @@ class AppException implements Exception {
   final String message;
   final int? statusCode;
 
-  AppException(this.message, [this.statusCode]);
+  /// Mã lỗi máy chủ trả kèm `error` (ví dụ KIT_OUTSIDE_WINDOW), nếu có.
+  final String? code;
+
+  AppException(this.message, [this.statusCode, this.code]);
 
   @override
   String toString() => message;

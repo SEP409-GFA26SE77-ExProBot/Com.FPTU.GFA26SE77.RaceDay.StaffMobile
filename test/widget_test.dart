@@ -106,7 +106,7 @@ void main() {
 
       await tester.tap(find.byTooltip('Mở menu RaceDay'));
       await tester.pumpAndSettle();
-      expect(find.text('Staff'), findsOneWidget);
+      expect(find.text('Nhân sự giải chạy'), findsOneWidget);
       expect(find.text('Photographer only'), findsNothing);
       await tester.tap(find.text('RaceDay Trail'));
       await tester.pumpAndSettle();

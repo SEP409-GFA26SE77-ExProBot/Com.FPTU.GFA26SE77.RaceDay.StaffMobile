@@ -314,6 +314,25 @@ void main() {
     });
   });
 
+  test('CCCD input strips spaces/dots and is never queued offline', () async {
+    expect(CheckInInput.idNumber(eventId, ' 079 123.456-789 ').toJson(), {
+      'eventId': eventId,
+      'idNumber': '079123456789',
+    });
+    expect(
+      () => CheckInInput.idNumber(eventId, '12 3'),
+      throwsA(isA<AppException>()),
+    );
+    await local.write('assignments', [assignment]);
+    await local.write('list_$eventId', [runner]);
+    final offline = repository((_) => throw http.ClientException('offline'));
+    await expectLater(
+      offline.checkIn(CheckInInput.idNumber(eventId, '079123456789')),
+      throwsA(isA<AppException>()),
+    );
+    expect(await offline.pending(), isEmpty);
+  });
+
   test(
     'Wrong-event, payment, malformed and empty QR are rejected before POST',
     () {
@@ -337,6 +356,52 @@ void main() {
       );
     },
   );
+
+  test(
+    'Offline scan synced outside the kit window is resent with a default reason',
+    () async {
+      await seed();
+      await repository(
+        (_) => throw http.ClientException('offline'),
+      ).checkIn(CheckInInput.qr(eventId, qr));
+      final bodies = <Map<String, dynamic>>[];
+      final repo = repository((request) {
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        bodies.add(body);
+        return body.containsKey('outsideWindowReason')
+            ? response(serverResult)
+            : response({
+                'error': 'Ngoài giờ nhận kit',
+                'code': 'KIT_OUTSIDE_WINDOW',
+              }, 400);
+      });
+      expect(await repo.synchronize({eventId}), true);
+      expect(bodies.length, 2);
+      expect(bodies.last['outsideWindowReason'], isA<String>());
+      expect(await repo.pending(), isEmpty);
+    },
+  );
+
+  test('Proxy pickup needs both name and CCCD and is never queued offline', () async {
+    expect(
+      () => CheckInInput.manual(eventId, '000123').withHandover(proxyName: 'An'),
+      throwsA(isA<AppException>()),
+    );
+    final withProxy = CheckInInput.manual(
+      eventId,
+      '000123',
+    ).withHandover(proxyName: ' Nguyễn Văn Nhận ', proxyIdNumber: '079 123.456-789');
+    expect(withProxy.toJson(), {
+      'eventId': eventId,
+      'bib': '000123',
+      'proxyName': 'Nguyễn Văn Nhận',
+      'proxyIdNumber': '079123456789',
+    });
+    await seed();
+    final offline = repository((_) => throw http.ClientException('offline'));
+    await expectLater(offline.checkIn(withProxy), throwsA(isA<AppException>()));
+    expect(await offline.pending(), isEmpty);
+  });
 
   test('Server duplicate result retains first check-in timestamp', () async {
     final repo = repository(
@@ -416,7 +481,10 @@ void main() {
         (_) => throw http.ClientException('offline'),
       ).checkIn(CheckInInput.qr(eventId, qr));
       final denied = repository((request) {
-        expect(jsonDecode(request.body), {'eventId': eventId, 'qrPayload': qr});
+        final body = jsonDecode(request.body) as Map<String, dynamic>;
+        // The real scan time travels with the replay so the server can judge the kit window.
+        expect(body.remove('capturedAtUtc'), isA<String>());
+        expect(body, {'eventId': eventId, 'qrPayload': qr});
         return response({'message': 'Runner no longer confirmed'}, 400);
       });
       expect(await denied.synchronize({eventId}), true);

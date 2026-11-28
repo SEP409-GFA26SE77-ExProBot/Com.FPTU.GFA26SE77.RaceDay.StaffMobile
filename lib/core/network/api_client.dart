@@ -111,14 +111,16 @@ class ApiClient {
       429 => 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
       _ => 'Không thể thực hiện yêu cầu (${response.statusCode}).',
     };
+    String? code;
     try {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (data is Map) {
         message =
             (data['error'] ?? data['message'] ?? data['detail'] ?? message)
                 .toString();
+        if (data['code'] is String) code = data['code'] as String;
       }
     } catch (_) {}
-    throw AppException(message, response.statusCode);
+    throw AppException(message, response.statusCode, code);
   }
 }
