@@ -19,6 +19,8 @@ class ApiClient {
       _request('POST', url, token: token, body: body);
   Future<dynamic> put(String url, {dynamic body, String? token}) =>
       _request('PUT', url, token: token, body: body);
+  Future<dynamic> delete(String url, {String? token}) =>
+      _request('DELETE', url, token: token);
 
   Future<dynamic> _request(
     String method,
@@ -44,6 +46,20 @@ class ApiClient {
       ..files.add(
         http.MultipartFile.fromBytes('file', bytes, filename: filename),
       );
+    return _send(request, token, const Duration(seconds: 90));
+  }
+
+  /// Multipart POST with text [fields] and optional [files].
+  Future<dynamic> postMultipart(
+    String url, {
+    required String token,
+    required Map<String, String> fields,
+    List<http.MultipartFile> files = const [],
+  }) {
+    final request = http.MultipartRequest('POST', Uri.parse(url))
+      ..headers.addAll(_headers(token))
+      ..fields.addAll(fields)
+      ..files.addAll(files);
     return _send(request, token, const Duration(seconds: 90));
   }
 
@@ -95,14 +111,16 @@ class ApiClient {
       429 => 'Bạn thao tác quá nhanh. Vui lòng thử lại sau.',
       _ => 'Không thể thực hiện yêu cầu (${response.statusCode}).',
     };
+    String? code;
     try {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
       if (data is Map) {
         message =
             (data['error'] ?? data['message'] ?? data['detail'] ?? message)
                 .toString();
+        if (data['code'] is String) code = data['code'] as String;
       }
     } catch (_) {}
-    throw AppException(message, response.statusCode);
+    throw AppException(message, response.statusCode, code);
   }
 }

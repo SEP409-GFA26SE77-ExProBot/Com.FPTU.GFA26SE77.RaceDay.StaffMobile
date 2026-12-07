@@ -47,6 +47,24 @@ class CheckInResult extends CheckInEntry {
   bool get alreadyCheckedIn => data['alreadyCheckedIn'] == true;
   bool get pendingSync => status == 'pending_sync';
   bool get fromCache => data['fromCache'] == true;
+  String? get shirtType => data['shirtType'] as String?;
+  String? get shirtSize => data['shirtSize'] as String?;
+  String? get shirtColor => data['shirtColor'] as String?;
+  String? get proxyName => data['proxyName'] as String?;
+  String? get proxyIdNumberLast4 => data['proxyIdNumberLast4'] as String?;
+  bool get outsideWindow => data['outsideWindow'] == true;
+  String? get outsideWindowReason => data['outsideWindowReason'] as String?;
+
+  /// "Áo Áo thun · size M · Đỏ" hoặc null khi đăng ký không có thông tin áo.
+  String? get shirtLine {
+    final parts = [
+      shirtType,
+      if (shirtSize != null && shirtSize!.isNotEmpty) 'size $shirtSize',
+      shirtColor,
+    ].whereType<String>().where((s) => s.isNotEmpty).toList();
+    return parts.isEmpty ? null : 'Áo ${parts.join(' · ')}';
+  }
+
   @override
   bool get checkedIn => !pendingSync;
 }
@@ -65,6 +83,8 @@ class PendingCheckIn {
       'qrPayload': data['qrPayload']
     else
       'bib': bib,
+    // Giờ quét thật: máy chủ dùng để xét giờ nhận kit.
+    if (data['createdAtUtc'] != null) 'capturedAtUtc': data['createdAtUtc'],
   };
 }
 

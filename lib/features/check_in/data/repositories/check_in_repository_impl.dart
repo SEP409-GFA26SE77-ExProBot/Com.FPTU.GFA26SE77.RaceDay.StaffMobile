@@ -79,6 +79,14 @@ class CheckInRepositoryImpl implements CheckInRepository {
       (a) => a['eventId'] == input.eventId && a['status'] == 'active',
     );
     if (!active) throw AppException('Chưa có phân công được lưu cho giải này.');
+    if (input.idNumber != null) {
+      throw AppException(
+        'Check-in bằng CCCD cần kết nối mạng. Khi mất mạng, hãy quét QR hoặc nhập BIB.',
+      );
+    }
+    if (input.hasProxy) {
+      throw AppException('Nhận hộ cần kết nối mạng để ghi CCCD người nhận.');
+    }
     final bib = input.offlineBib;
     if (bib == null) {
       throw AppException(
@@ -154,7 +162,17 @@ class CheckInRepositoryImpl implements CheckInRepository {
       }
       try {
         // Keep original QR when replaying, so event validation is preserved.
-        final result = await remote.checkIn(item.request);
+        CheckInResult result;
+        try {
+          result = await remote.checkIn(item.request);
+        } on AppException catch (e) {
+          // Lượt quét lúc mất mạng không kiểm được giờ nhận kit: gửi lại kèm lý do mặc định.
+          if (e is NetworkException || e is AuthException || e.code != CheckInInput.outsideWindowCode) rethrow;
+          result = await remote.checkIn({
+            ...item.request,
+            'outsideWindowReason': 'Phát kit lúc mất mạng, đồng bộ sau',
+          });
+        }
         await _recordResult(result);
       } on NetworkException {
         return false;
