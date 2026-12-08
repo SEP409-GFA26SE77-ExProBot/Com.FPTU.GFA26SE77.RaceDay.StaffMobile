@@ -164,27 +164,23 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
           onLogout: controller.busy ? null : _logout,
           drawerNotices: [
             if (controller.pending.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: StatusPanel(
-                  message:
-                      '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
-                  icon: Icons.cloud_upload_outlined,
-                  action: TextButton(
-                    onPressed: controller.busy ? null : controller.refresh,
-                    child: const Text('Đồng bộ ngay'),
-                  ),
+              StatusPanel(
+                title: 'Chờ đồng bộ check-in',
+                message:
+                    '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
+                icon: Icons.cloud_upload_outlined,
+                action: TextButton(
+                  onPressed: controller.busy ? null : controller.refresh,
+                  child: const Text('Đồng bộ ngay'),
                 ),
               ),
             for (final pending in controller.pending)
-              if (pending.error != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: StatusPanel(
-                    color: AppColors.error,
-                    message:
-                        'BIB ${pending.bib} · ${pending.fullName}\n${pending.error}',
-                  ),
+              if (pending.error case final error?)
+                StatusPanel(
+                  title: 'BIB ${pending.bib} · ${pending.fullName}',
+                  color: AppColors.error,
+                  icon: Icons.error_outline,
+                  message: error,
                 ),
           ],
           body: selected == null

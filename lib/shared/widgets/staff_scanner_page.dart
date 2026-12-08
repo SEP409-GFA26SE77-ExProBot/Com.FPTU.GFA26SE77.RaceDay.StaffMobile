@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants/app_colors.dart';
+import 'staff_layout.dart';
 import 'status_panel.dart';
 
 class StaffScannerPage extends StatefulWidget {
@@ -80,6 +81,32 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                                 : Colors.redAccent,
                           ),
                         ),
+                        if (widget.error == null)
+                          Align(
+                            alignment: Alignment.bottomCenter,
+                            child: ColoredBox(
+                              color: const Color(0xD90F172A),
+                              child: Padding(
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  10,
+                                  16,
+                                  10,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  child: Text(
+                                    widget.guidance,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFFCBD5E1),
+                                      height: 1.4,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         if (widget.busy)
                           const Center(
                             child: CircularProgressIndicator(
@@ -89,32 +116,28 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                       ],
                     ),
                   ),
-                  errorBuilder: (context, error) => ColoredBox(
-                    color: const Color(0xFF1E293B),
-                    child: Center(
+                  errorBuilder: (context, error) => Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 380),
                       child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
+                        padding: const EdgeInsets.all(12),
+                        child: StaffSection(
                           children: [
-                            const Icon(
-                              Icons.no_photography_outlined,
-                              color: Colors.white,
-                              size: 32,
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              error.errorCode ==
+                            StatusPanel(
+                              title: 'Camera chưa sẵn sàng',
+                              message:
+                                  error.errorCode ==
                                       MobileScannerErrorCode.permissionDenied
-                                  ? 'Chưa được cấp quyền camera. Mở cài đặt ứng dụng để cấp quyền.'
+                                  ? 'Mở cài đặt ứng dụng để cấp quyền camera.'
                                   : 'Không mở được camera. Vui lòng thử lại.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white),
+                              color: AppColors.error,
+                              icon: Icons.no_photography_outlined,
                             ),
                             const SizedBox(height: 12),
-                            FilledButton(
+                            FilledButton.icon(
                               onPressed: () => setState(() => _attempt++),
-                              child: const Text('Thử lại camera'),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Thử lại camera'),
                             ),
                           ],
                         ),
@@ -134,12 +157,6 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                   icon: Icons.error_outline,
                   color: AppColors.error,
                 ),
-              )
-            else
-              Text(
-                widget.guidance,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFFCBD5E1), height: 1.4),
               ),
             if (widget.backLabel case final label?)
               TextButton(

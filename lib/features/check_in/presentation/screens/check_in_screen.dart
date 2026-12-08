@@ -432,19 +432,21 @@ class _CheckInScreenState extends State<CheckInScreen> {
     color: result.alreadyCheckedIn
         ? AppColors.error
         : result.pendingSync
-        ? AppColors.primary
+        ? AppColors.primaryDark
         : AppColors.success,
     icon: result.alreadyCheckedIn
         ? Icons.error_outline
         : result.pendingSync
         ? Icons.cloud_upload_outlined
         : Icons.check_circle_outline,
+    title: result.pendingSync
+        ? (result.alreadyCheckedIn
+              ? 'Đã lưu trước đó · chờ đồng bộ'
+              : 'Đã lưu trên máy · chờ đồng bộ')
+        : result.alreadyCheckedIn
+        ? 'Đã check-in trước đó'
+        : 'Check-in thành công',
     message:
-        '${result.pendingSync
-            ? (result.alreadyCheckedIn ? 'Đã lưu trước đó · chờ đồng bộ' : 'Đã lưu trên máy · chờ đồng bộ')
-            : result.alreadyCheckedIn
-            ? 'Đã check-in trước đó'
-            : 'Check-in thành công'}\n'
         'BIB ${result.bibNumber} · ${result.fullName}\n'
         '${result.distanceLabel}\n${_time(result.checkedInAt)}'
         '${!result.pendingSync ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'

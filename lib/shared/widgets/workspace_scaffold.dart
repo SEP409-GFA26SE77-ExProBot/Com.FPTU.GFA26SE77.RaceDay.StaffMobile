@@ -310,7 +310,8 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                   ],
                 ),
               ),
-              ...widget.drawerNotices,
+              for (final notice in widget.drawerNotices)
+                Padding(padding: const EdgeInsets.only(top: 12), child: notice),
               const SizedBox(height: 12),
               OutlinedButton.icon(
                 icon: const Icon(Icons.logout),
