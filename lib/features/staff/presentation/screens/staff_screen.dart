@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/status_panel.dart';
+import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/workspace_scaffold.dart';
 import '../../../authentication/data/repositories/auth_repository_impl.dart';
 import '../../../authentication/domain/entities/user_entity.dart';
@@ -81,6 +82,9 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
       final confirmed = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
+          scrollable: true,
+          icon: const Icon(Icons.cloud_upload_outlined),
+          iconColor: AppColors.primaryDark,
           title: const Text('Còn lượt chờ đồng bộ'),
           content: Text(
             '$count lượt vẫn được giữ trên máy và chỉ đồng bộ khi đăng nhập lại đúng tài khoản này.',
@@ -90,7 +94,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Ở lại'),
             ),
-            TextButton(
+            FilledButton(
               onPressed: () => Navigator.pop(ctx, true),
               child: const Text('Đăng xuất'),
             ),
@@ -126,10 +130,22 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
         accountName: accountName,
         positioningToken: widget.user.token,
         onLogout: _logout,
-        body: Center(
-          child: _startupError == null
-              ? const CircularProgressIndicator()
-              : Text(_startupError!),
+        body: StaffContent(
+          children: [
+            const StaffHeader(
+              icon: Icons.assignment_ind_outlined,
+              title: 'Check-in runner',
+            ),
+            const SizedBox(height: 12),
+            if (_startupError case final error?)
+              StatusPanel(
+                message: error,
+                color: AppColors.error,
+                icon: Icons.error_outline,
+              )
+            else
+              const LinearProgressIndicator(),
+          ],
         ),
       );
     }
@@ -148,39 +164,31 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
           onLogout: controller.busy ? null : _logout,
           drawerNotices: [
             if (controller.pending.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: StatusPanel(
-                  message:
-                      '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
-                  icon: Icons.cloud_upload_outlined,
-                  action: TextButton(
-                    onPressed: controller.busy ? null : controller.refresh,
-                    child: const Text('Đồng bộ ngay'),
-                  ),
+              StatusPanel(
+                title: 'Chờ đồng bộ check-in',
+                message:
+                    '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
+                icon: Icons.cloud_upload_outlined,
+                action: TextButton(
+                  onPressed: controller.busy ? null : controller.refresh,
+                  child: const Text('Đồng bộ ngay'),
                 ),
               ),
             for (final pending in controller.pending)
-              if (pending.error != null)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                  child: StatusPanel(
-                    color: AppColors.error,
-                    message:
-                        'BIB ${pending.bib} · ${pending.fullName}\n${pending.error}',
-                  ),
+              if (pending.error case final error?)
+                StatusPanel(
+                  title: 'BIB ${pending.bib} · ${pending.fullName}',
+                  color: AppColors.error,
+                  icon: Icons.error_outline,
+                  message: error,
                 ),
           ],
           body: selected == null
-              ? ListView(
-                  padding: const EdgeInsets.all(20),
+              ? StaffContent(
                   children: [
-                    const Text(
-                      'Check-in runner',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    const StaffHeader(
+                      icon: Icons.assignment_ind_outlined,
+                      title: 'Check-in runner',
                     ),
                     const SizedBox(height: 16),
                     if (controller.busy)
@@ -189,6 +197,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                       StatusPanel(
                         message: _startupError ?? controller.error!,
                         color: AppColors.error,
+                        icon: Icons.error_outline,
                       )
                     else
                       const StatusPanel(

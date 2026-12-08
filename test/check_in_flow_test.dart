@@ -412,6 +412,30 @@ void main() {
     expect(result.checkedInAt, DateTime.parse('2026-10-22T02:30:00Z'));
   });
 
+  testWidgets('A slow check-in is queued offline after eight seconds', (
+    tester,
+  ) async {
+    await seed();
+    final reply = Completer<http.Response>();
+    final repo = repository((_) => reply.future);
+    CheckInResult? result;
+    unawaited(
+      repo.checkIn(CheckInInput.qr(eventId, qr)).then((value) => result = value),
+    );
+
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 7));
+    expect(result, isNull);
+    await tester.pump(const Duration(seconds: 1));
+    final resultAtDeadline = result;
+
+    reply.complete(response(serverResult));
+    await tester.pump();
+
+    expect(resultAtDeadline?.pendingSync, isTrue);
+    expect((await repo.pending()).single.bib, '000123');
+  });
+
   test(
     'Offline queue is durable, deduplicated and isolated by staff account',
     () async {

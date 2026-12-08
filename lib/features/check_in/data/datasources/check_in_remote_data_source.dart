@@ -42,6 +42,7 @@ class CheckInRemoteDataSource {
       ApiEndpoints.checkIn,
       token: await _token(),
       body: body,
+      timeout: const Duration(seconds: 8),
     );
     return CheckInResult(Json.from(data as Map));
   }

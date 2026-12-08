@@ -6,6 +6,8 @@ import '../../features/positioning/presentation/position_tracking.dart';
 import '../../features/positioning/presentation/staff_check_in_scan_screen.dart';
 import '../../features/positioning/presentation/staff_report_screen.dart';
 import 'brand_logo.dart';
+import 'staff_layout.dart';
+import 'status_panel.dart';
 
 class WorkspaceScaffold extends StatefulWidget {
   final String title;
@@ -77,78 +79,47 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     return date == null ? value : DateFormat('dd/MM/yyyy').format(date);
   }
 
-  Widget _eventHeader(BuildContext context) {
+  Widget _eventHeader() {
     final selected = _selected;
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      width: double.infinity,
-      color: AppColors.primaryLight,
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            selected?.eventName ?? 'Chưa chọn giải',
-            style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-          ),
-          if (selected?.eventDate case final String date) ...[
-            const SizedBox(height: 4),
-            Row(
-              children: [
-                const Icon(
-                  Icons.calendar_today_outlined,
-                  size: 16,
-                  color: AppColors.textSecondary,
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _formatDate(date),
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ],
-        ],
-      ),
+    final date = selected?.eventDate;
+    return StaffHeader(
+      icon: Icons.event_outlined,
+      title: selected?.eventName ?? 'Chưa chọn giải',
+      subtitle: date == null ? null : _formatDate(date),
     );
   }
 
-  /// Persistent red banner while the server says this user is outside the
-  /// assigned zone. It cannot be dismissed; it goes away on the next "inside".
-  /// Xe chốt đoàn: "Đã tới checkpoint …" for a few seconds after the server
-  /// records the arrival. Runners still behind it are set to DNF by the server.
-  Widget _broomArrivalToast() => ListenableBuilder(
+  Widget _trackingNotices() => ListenableBuilder(
     listenable: _tracking,
     builder: (context, _) {
       final checkpoint = _tracking.broomArrival;
-      if (checkpoint == null) return const SizedBox.shrink();
-      return SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Material(
-            color: AppColors.success,
-            elevation: 6,
-            borderRadius: BorderRadius.circular(12),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Row(
-                children: [
-                  const Icon(Icons.flag_outlined, color: Colors.white),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Đã tới checkpoint $checkpoint',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+      if (!_tracking.outsideZone && checkpoint == null) {
+        return const SizedBox.shrink();
+      }
+      return IgnorePointer(
+        child: SafeArea(
+          bottom: false,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                if (_tracking.outsideZone)
+                  _trackingNotice(
+                    message:
+                        'Bạn đang ở ngoài vùng hoạt động được phân công. '
+                        'Hãy quay lại vùng của mình.',
+                    icon: Icons.warning_amber_rounded,
+                    color: AppColors.error,
                   ),
-                ],
-              ),
+                if (_tracking.outsideZone && checkpoint != null)
+                  const SizedBox(height: 8),
+                if (checkpoint != null)
+                  _trackingNotice(
+                    message: 'Đã tới checkpoint $checkpoint',
+                    icon: Icons.flag_outlined,
+                    color: const Color(0xFF166534),
+                  ),
+              ],
             ),
           ),
         ),
@@ -156,40 +127,18 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     },
   );
 
-  Widget _outsideZoneToast() => ListenableBuilder(
-    listenable: _tracking,
-    builder: (context, _) => !_tracking.outsideZone
-        ? const SizedBox.shrink()
-        : SafeArea(
-            bottom: false,
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Material(
-                color: AppColors.error,
-                elevation: 6,
-                borderRadius: BorderRadius.circular(12),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Row(
-                    children: [
-                      Icon(Icons.warning_amber_rounded, color: Colors.white),
-                      SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          'Bạn đang ở ngoài vùng hoạt động được phân công. '
-                          'Hãy quay lại vùng của mình.',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
+  Widget _trackingNotice({
+    required String message,
+    required IconData icon,
+    required Color color,
+  }) => Semantics(
+    liveRegion: true,
+    child: Material(
+      color: AppColors.surface,
+      elevation: 3,
+      borderRadius: BorderRadius.circular(16),
+      child: StatusPanel(message: message, icon: icon, color: color),
+    ),
   );
 
   /// Turning Check-in on opens the QR scanner; GPS starts only after the
@@ -245,11 +194,23 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
           message: 'Mở menu RaceDay',
           child: TextButton(
             onPressed: Scaffold.of(context).openDrawer,
-            child: const BrandLogo(),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.menu_rounded, color: AppColors.textSecondary),
+                SizedBox(width: 10),
+                BrandLogo(),
+              ],
+            ),
           ),
         ),
       ),
       actions: [
+        IconButton(
+          tooltip: 'Báo cáo sự cố',
+          onPressed: widget.selectedEventId == null ? null : _openReport,
+          icon: const Icon(Icons.report_outlined),
+        ),
         IconButton(
           tooltip: 'Làm mới',
           onPressed: widget.onRefresh,
@@ -260,58 +221,34 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     drawer: Drawer(
       child: SafeArea(
         child: Builder(
-          builder: (context) => Column(
+          builder: (context) => ListView(
+            padding: const EdgeInsets.all(12),
             children: [
-              _eventHeader(context),
-              ListTile(
-                leading: const Icon(Icons.badge_outlined),
-                title: Text(_selected?.roleLabel ?? widget.title),
-                subtitle: Text(widget.accountName),
-              ),
-              ListenableBuilder(
-                listenable: _tracking,
-                builder: (context, _) => SwitchListTile(
-                  secondary: const Icon(Icons.my_location),
-                  title: const Text('Check-in'),
-                  subtitle: Text(
-                    widget.selectedEventId == null
-                        ? 'Chọn giải để gửi vị trí.'
-                        : _tracking.status ??
-                              (_tracking.requesting
-                                  ? 'Đang xin quyền vị trí…'
-                                  : _tracking.enabled
-                                  ? 'Đang lấy vị trí GPS…'
-                                  : 'Quét QR của BTC để check-in và chia sẻ vị trí.'),
-                  ),
-                  value: _tracking.enabled,
-                  onChanged:
-                      widget.selectedEventId == null || _tracking.requesting
-                      ? null
-                      : (enabled) => _toggleCheckIn(enabled),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.report_outlined),
-                title: const Text('Báo cáo'),
-                subtitle: const Text('Gửi sự cố tới Ban tổ chức.'),
-                enabled: widget.selectedEventId != null,
-                onTap: () {
-                  Scaffold.of(context).closeDrawer();
-                  _openReport();
-                },
-              ),
-              const Divider(),
-              Expanded(
-                child: ListView(
+              _eventHeader(),
+              const SizedBox(height: 12),
+              if (widget.assignments.isNotEmpty)
+                StaffSection(
+                  title: 'Đổi giải',
                   children: [
                     for (final assignment in widget.assignments)
                       ListTile(
-                        leading: const Icon(Icons.event_outlined),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        leading: Icon(
+                          assignment.eventId == widget.selectedEventId
+                              ? Icons.check_circle_outline
+                              : Icons.event_outlined,
+                        ),
                         title: Text(assignment.eventName),
                         subtitle: assignment.eventDate == null
                             ? null
-                            : Text(assignment.eventDate!),
+                            : Text(_formatDate(assignment.eventDate!)),
                         selected: assignment.eventId == widget.selectedEventId,
+                        selectedTileColor: AppColors.primaryLight,
                         onTap: widget.onSelect == null
                             ? null
                             : () {
@@ -322,15 +259,64 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                                 }
                               },
                       ),
-                    ...widget.drawerNotices,
+                  ],
+                ),
+              const SizedBox(height: 12),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ListTile(
+                      leading: const Icon(Icons.badge_outlined),
+                      title: Text(_selected?.roleLabel ?? widget.title),
+                      subtitle: Text(widget.accountName),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListenableBuilder(
+                      listenable: _tracking,
+                      builder: (context, _) => SwitchListTile(
+                        secondary: const Icon(Icons.my_location),
+                        title: const Text('Check-in'),
+                        subtitle: Text(
+                          widget.selectedEventId == null
+                              ? 'Chọn giải để gửi vị trí.'
+                              : _tracking.status ??
+                                    (_tracking.requesting
+                                        ? 'Đang xin quyền vị trí…'
+                                        : _tracking.enabled
+                                        ? 'Đang lấy vị trí GPS…'
+                                        : 'Quét QR của BTC để check-in và chia sẻ vị trí.'),
+                        ),
+                        value: _tracking.enabled,
+                        onChanged:
+                            widget.selectedEventId == null ||
+                                _tracking.requesting
+                            ? null
+                            : (enabled) => _toggleCheckIn(enabled),
+                      ),
+                    ),
+                    const Divider(height: 1, indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: const Icon(Icons.report_outlined),
+                      title: const Text('Báo cáo'),
+                      subtitle: const Text('Gửi sự cố tới Ban tổ chức.'),
+                      enabled: widget.selectedEventId != null,
+                      onTap: () {
+                        Scaffold.of(context).closeDrawer();
+                        _openReport();
+                      },
+                    ),
                   ],
                 ),
               ),
-              const Divider(),
-              ListTile(
-                leading: const Icon(Icons.logout),
-                title: const Text('Đăng xuất'),
-                onTap: widget.onLogout == null
+              for (final notice in widget.drawerNotices)
+                Padding(padding: const EdgeInsets.only(top: 12), child: notice),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.logout),
+                label: const Text('Đăng xuất'),
+                onPressed: widget.onLogout == null
                     ? null
                     : () {
                         Scaffold.of(context).closeDrawer();
@@ -345,15 +331,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     body: Stack(
       children: [
         Positioned.fill(child: widget.body),
-        Positioned(
-          top: 0,
-          left: 0,
-          right: 0,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [_outsideZoneToast(), _broomArrivalToast()],
-          ),
-        ),
+        Positioned(top: 0, left: 0, right: 0, child: _trackingNotices()),
       ],
     ),
   );

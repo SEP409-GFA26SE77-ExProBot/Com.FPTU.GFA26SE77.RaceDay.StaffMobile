@@ -15,8 +15,12 @@ class ApiClient {
   };
   Future<dynamic> get(String url, {String? token}) =>
       _request('GET', url, token: token);
-  Future<dynamic> post(String url, {dynamic body, String? token}) =>
-      _request('POST', url, token: token, body: body);
+  Future<dynamic> post(
+    String url, {
+    dynamic body,
+    String? token,
+    Duration? timeout,
+  }) => _request('POST', url, token: token, body: body, timeout: timeout);
   Future<dynamic> put(String url, {dynamic body, String? token}) =>
       _request('PUT', url, token: token, body: body);
   Future<dynamic> delete(String url, {String? token}) =>
@@ -27,12 +31,13 @@ class ApiClient {
     String url, {
     String? token,
     dynamic body,
+    Duration? timeout,
   }) async {
     final request = http.Request(method, Uri.parse(url));
     request.headers.addAll(_headers(token));
     request.headers['Content-Type'] = 'application/json';
     if (body != null) request.body = jsonEncode(body);
-    return _send(request, token, const Duration(seconds: 25));
+    return _send(request, token, timeout ?? const Duration(seconds: 25));
   }
 
   Future<dynamic> upload(
