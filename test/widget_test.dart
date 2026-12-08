@@ -59,6 +59,9 @@ class FakeRepository implements CheckInRepository {
     'distanceLabel': '10 KM',
   });
   @override
+  Future<DateTime> confirmKit(String eventId, String registrationId) async =>
+      DateTime.parse('2026-10-22T02:31:00Z');
+  @override
   Future<List<PendingCheckIn>> pending() async => [];
   @override
   Future<bool> synchronize(Set<String> activeEventIds) async => true;

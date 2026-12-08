@@ -169,6 +169,41 @@ class CheckInController extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// registrationId đang gửi «Xác nhận đã nhận kit».
+  String? kitBusy;
+
+  /// Bước 2 sau check-in (giống web): staff xác nhận đã trao kit. Cần mạng.
+  /// Chưa xác nhận thì runner không được chuyển Running lúc xuất phát và không thấy nút «Chưa nhận kit».
+  Future<bool> confirmKit(String registrationId) async {
+    final eventId = selected?.eventId;
+    if (eventId == null || kitBusy != null || _disposed) return false;
+    kitBusy = registrationId;
+    error = null;
+    notifyListeners();
+    try {
+      final at = await repository.confirmKit(eventId, registrationId);
+      if (_disposed) return false;
+      final value = at.toUtc().toIso8601String();
+      entries = [
+        for (final e in entries)
+          e.registrationId == registrationId
+              ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
+              : e,
+      ];
+      final last = lastResult;
+      if (last != null && last.registrationId == registrationId) {
+        lastResult = CheckInResult({...last.data, 'kitCollectedAtUtc': value});
+      }
+      return true;
+    } catch (e) {
+      error = e is AppException ? e.message : e.toString();
+      return false;
+    } finally {
+      kitBusy = null;
+      notifyListeners();
+    }
+  }
+
   Future<CheckInResult?> _send(CheckInInput input) async {
     if (busy || _disposed) return null;
     busy = true;
@@ -185,7 +220,15 @@ class CheckInController extends ChangeNotifier {
       pending = await repository.pending();
       if (!result.pendingSync) {
         // Reflect the committed result even if refreshing the full list fails later.
-        final updated = CheckInEntry({...result.data, 'checkedIn': true});
+        // Giữ cờ «VĐV báo chưa nhận kit» của dòng cũ: kết quả check-in không trả trường này.
+        final previous = entries.where(
+          (e) => e.registrationId == result.registrationId,
+        );
+        final updated = CheckInEntry({
+          if (previous.isNotEmpty) ...previous.first.data,
+          ...result.data,
+          'checkedIn': true,
+        });
         entries = [
           updated,
           ...entries.where((e) => e.registrationId != result.registrationId),

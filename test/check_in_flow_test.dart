@@ -590,4 +590,70 @@ void main() {
     expect(await controller.submit(qr, fromQr: true), isNull);
     controller.dispose();
   });
+
+  test('Kit confirmation is step 2 after check-in, like the web scanner', () async {
+    final calls = <http.Request>[];
+    final repo = repository((request) {
+      calls.add(request);
+      if (request.url.path.endsWith('/staff/me')) return response([assignment]);
+      if (request.url.path.endsWith('/check-ins')) {
+        return response([
+          {...runner, 'checkedIn': true, 'checkedInAtUtc': '2026-10-22T02:30:00Z'},
+        ]);
+      }
+      return response({
+        'registrationId': 'registration-1',
+        'bibNumber': '000123',
+        'fullName': 'Nguyễn An',
+        'kitCollectedAtUtc': '2026-10-22T02:31:00Z',
+        'alreadyConfirmed': false,
+      });
+    });
+    final controller = CheckInController(repo);
+    await controller.refresh();
+    expect(controller.entries.single.checkedIn, isTrue);
+    expect(controller.entries.single.kitCollected, isFalse);
+
+    expect(await controller.confirmKit('registration-1'), isTrue);
+    final post = calls.last;
+    expect(post.method, 'POST');
+    expect(post.url.path, '/api/v1/event/check-in/registration-1/kit');
+    expect(post.url.queryParameters['eventId'], eventId);
+    expect(
+      controller.entries.single.kitCollectedAt,
+      DateTime.parse('2026-10-22T02:31:00Z'),
+    );
+    final cached = local.read('list_$eventId')!.single;
+    expect(cached['kitCollectedAtUtc'], '2026-10-22T02:31:00Z');
+    controller.dispose();
+  });
+
+  test('Kit confirmation needs network and is never queued', () async {
+    await seed();
+    final repo = repository(
+      (request) => throw http.ClientException('offline'),
+    );
+    await expectLater(
+      repo.confirmKit(eventId, 'registration-1'),
+      throwsA(
+        isA<AppException>().having(
+          (e) => e.message,
+          'message',
+          'Xác nhận nhận kit cần kết nối mạng.',
+        ),
+      ),
+    );
+    expect(local.pending, isEmpty);
+  });
+
+  test('Runner kit-not-received report is read from the roster', () {
+    final row = CheckInEntry({
+      ...runner,
+      'checkedIn': true,
+      'kitCollectedAtUtc': '2026-10-22T02:31:00Z',
+      'kitNotReceivedReportedAtUtc': '2026-10-22T03:00:00Z',
+    });
+    expect(row.kitCollected, isTrue);
+    expect(row.kitNotReceivedReportedAt, DateTime.parse('2026-10-22T03:00:00Z'));
+  });
 }
