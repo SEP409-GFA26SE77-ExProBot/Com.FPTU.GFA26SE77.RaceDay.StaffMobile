@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/status_panel.dart';
+import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/workspace_scaffold.dart';
 import '../../../authentication/data/repositories/auth_repository_impl.dart';
 import '../../../authentication/domain/entities/user_entity.dart';
@@ -93,21 +94,14 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
       onRefresh: _loading ? null : _load,
       onSelect: _loading ? null : (assignment) => _load(selection: assignment),
       onLogout: _logout,
-      body: ListView(
-        padding: const EdgeInsets.all(20),
+      body: StaffContent(
         children: [
-          Text(
-            'Thống kê ảnh',
-            style: Theme.of(context).textTheme.headlineSmall,
+          StaffHeader(
+            icon: Icons.photo_camera_outlined,
+            title: 'Thống kê ảnh',
+            subtitle: selected?.eventName,
           ),
-          if (selected != null) ...[
-            const SizedBox(height: 8),
-            Text(
-              selected.eventName,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-          ],
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           if (_loading)
             const LinearProgressIndicator()
           else if (_error != null)
@@ -127,10 +121,39 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
               icon: Icons.photo_camera_outlined,
             )
           else if (stats != null) ...[
+            StaffSection(
+              children: [
+                Row(
+                  children: [
+                    const CircleAvatar(
+                      backgroundColor: AppColors.primaryLight,
+                      foregroundColor: AppColors.primaryDark,
+                      child: Icon(Icons.photo_library_outlined),
+                    ),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Text(
+                        'Tổng số ảnh',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '${stats.total}',
+                      style: const TextStyle(
+                        fontSize: 26,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryDark,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
             _StatsCard(
-              title: 'Ảnh của giải',
+              title: 'Trạng thái ảnh',
               rows: [
-                ('Tổng số ảnh', '${stats.total}'),
                 for (final bucket in PhotoBucket.values)
                   (bucket.label, '${stats.count(bucket)}'),
               ],
@@ -169,31 +192,27 @@ class _StatsCard extends StatelessWidget {
   const _StatsCard({required this.title, required this.rows});
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: EdgeInsets.zero,
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          for (final (label, value) in rows)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  Expanded(child: Text(label)),
-                  const SizedBox(width: 12),
-                  Text(
-                    value,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
-                ],
+  Widget build(BuildContext context) => StaffSection(
+    title: title,
+    children: [
+      for (final (index, (label, value)) in rows.indexed) ...[
+        if (index > 0) const Divider(height: 16),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
               ),
-            ),
-        ],
-      ),
-    ),
+              const SizedBox(width: 12),
+              StaffTag(value, color: AppColors.textPrimary),
+            ],
+          ),
+        ),
+      ],
+    ],
   );
 }

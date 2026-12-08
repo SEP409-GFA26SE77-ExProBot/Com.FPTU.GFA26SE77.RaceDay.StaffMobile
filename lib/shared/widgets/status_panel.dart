@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../core/constants/app_colors.dart';
 
 class StatusPanel extends StatelessWidget {
   final String message;
@@ -9,7 +10,7 @@ class StatusPanel extends StatelessWidget {
     super.key,
     required this.message,
     this.icon = Icons.info_outline,
-    this.color = Colors.orange,
+    this.color = AppColors.primaryDark,
     this.action,
   });
   @override

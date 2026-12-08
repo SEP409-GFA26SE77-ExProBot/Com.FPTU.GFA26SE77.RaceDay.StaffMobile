@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 import '../../../../shared/widgets/brand_logo.dart';
 import 'login_screen.dart';
@@ -30,13 +31,29 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
+    backgroundColor: AppColors.textPrimary,
     body: Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          BrandLogo(iconSize: 36, fontSize: 32),
-          SizedBox(height: 24),
-          CircularProgressIndicator(),
+          BrandLogo(iconSize: 38, showText: false),
+          SizedBox(height: 12),
+          Text(
+            'RaceDay',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          SizedBox(height: 20),
+          SizedBox.square(
+            dimension: 22,
+            child: CircularProgressIndicator(
+              color: Color(0xFFFFAB85),
+              strokeWidth: 2,
+            ),
+          ),
         ],
       ),
     ),

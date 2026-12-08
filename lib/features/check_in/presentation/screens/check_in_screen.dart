@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
 import '../../domain/check_in_models.dart';
 import '../controller/check_in_controller.dart';
@@ -95,54 +96,42 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
   }
 
-  Widget _outsideWindowCard() => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: AppColors.error.withValues(alpha: 0.06),
-      border: Border.all(color: AppColors.error.withValues(alpha: 0.4)),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          c.outsideWindowMessage ?? '',
-          style: const TextStyle(fontWeight: FontWeight.w700),
+  Widget _outsideWindowCard(String message) => StaffSection(
+    title: 'Phát kit ngoài giờ',
+    children: [
+      StatusPanel(message: message, icon: Icons.warning_amber_outlined),
+      const SizedBox(height: 10),
+      TextField(
+        controller: _reason,
+        enabled: !c.busy,
+        maxLength: 500,
+        minLines: 2,
+        maxLines: 3,
+        decoration: const InputDecoration(
+          labelText: 'Lý do phát kit ngoài giờ',
+          hintText: 'VD: Runner ở tỉnh xa, BTC đồng ý phát sớm',
         ),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _reason,
-          enabled: !c.busy,
-          maxLength: 500,
-          minLines: 2,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            labelText: 'Lý do phát kit ngoài giờ',
-            hintText: 'VD: Runner ở tỉnh xa, BTC đồng ý phát sớm',
-            border: OutlineInputBorder(),
+      ),
+      Wrap(
+        alignment: WrapAlignment.end,
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: c.busy
+                ? null
+                : () {
+                    _reason.clear();
+                    c.cancelOutsideWindow();
+                  },
+            child: const Text('Huỷ'),
           ),
-        ),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.end,
-          children: [
-            TextButton(
-              onPressed: c.busy
-                  ? null
-                  : () {
-                      _reason.clear();
-                      c.cancelOutsideWindow();
-                    },
-              child: const Text('Huỷ'),
-            ),
-            const SizedBox(width: 8),
-            FilledButton(
-              onPressed: c.busy ? null : _submitOutsideWindow,
-              child: const Text('Vẫn phát kit'),
-            ),
-          ],
-        ),
-      ],
-    ),
+          FilledButton(
+            onPressed: c.busy ? null : _submitOutsideWindow,
+            child: const Text('Vẫn phát kit'),
+          ),
+        ],
+      ),
+    ],
   );
 
   String _time(DateTime? date) => date == null
@@ -174,47 +163,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
       final enabled = assignment != null && !c.busy && !_scanning;
       return RefreshIndicator(
         onRefresh: c.refresh,
-        child: ListView(
+        child: StaffContent(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(20),
           children: [
-            Text(
-              assignment?.eventName ?? 'Phân công không còn khả dụng',
-              style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+            StaffHeader(
+              icon: Icons.assignment_ind_outlined,
+              title: assignment?.eventName ?? 'Phân công không còn khả dụng',
+              subtitle: assignment == null
+                  ? null
+                  : '${assignment.roleLabel} · ${assignment.stationLabel ?? 'Chưa gán quầy / trạm'}',
             ),
-            if (assignment != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  '${assignment.roleLabel} · ${assignment.stationLabel ?? 'Chưa gán quầy / trạm'}',
-                  style: const TextStyle(color: AppColors.textMuted),
-                ),
-              ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: _stat('Đã xác nhận', '$confirmed', AppColors.success),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _stat(
-                    'Chưa check-in',
-                    '${c.entries.where((e) => !e.checkedIn && !byId.containsKey(e.registrationId)).length}',
-                    AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _stat(
-                    'Chờ đồng bộ',
-                    '${pending.length}',
-                    AppColors.primary,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 12),
             if (c.busy)
               const Padding(
                 padding: EdgeInsets.only(bottom: 16),
@@ -238,157 +197,194 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   icon: Icons.error_outline,
                 ),
               ),
-            if (c.outsideWindowMessage != null)
+            if (c.outsideWindowMessage case final message?)
               Padding(
                 padding: const EdgeInsets.only(bottom: 16),
-                child: _outsideWindowCard(),
+                child: _outsideWindowCard(message),
               ),
-            if (c.lastResult != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _result(c.lastResult!),
-              ),
-            SizedBox(
-              height: 64,
-              child: FilledButton.icon(
-                onPressed: enabled ? _scan : null,
-                icon: const Icon(Icons.qr_code_scanner, size: 28),
-                label: const Text(
-                  'Quét QR vé runner',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'Hoặc nhập BIB / số CCCD khi QR không đọc được.',
-              style: TextStyle(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
+            StaffSection(
+              title: 'Phát kit cho runner',
               children: [
-                ChoiceChip(
-                  label: const Text('BIB'),
-                  selected: !_byIdNumber,
-                  onSelected: enabled
-                      ? (_) => setState(() {
-                          _byIdNumber = false;
-                          _bib.clear();
-                        })
-                      : null,
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
+                  ),
+                  onPressed: enabled ? _scan : null,
+                  icon: const Icon(Icons.qr_code_scanner, size: 28),
+                  label: const Text(
+                    'Quét QR vé runner',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                  ),
                 ),
-                ChoiceChip(
-                  label: const Text('CCCD'),
-                  selected: _byIdNumber,
-                  onSelected: enabled
-                      ? (_) => setState(() {
-                          _byIdNumber = true;
-                          _bib.clear();
-                        })
-                      : null,
+                const SizedBox(height: 12),
+                const Text(
+                  'Hoặc nhập BIB / số CCCD khi QR không đọc được.',
+                  style: TextStyle(color: AppColors.textMuted),
                 ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('BIB'),
+                      selected: !_byIdNumber,
+                      onSelected: enabled
+                          ? (_) => setState(() {
+                              _byIdNumber = false;
+                              _bib.clear();
+                            })
+                          : null,
+                    ),
+                    ChoiceChip(
+                      label: const Text('CCCD'),
+                      selected: _byIdNumber,
+                      onSelected: enabled
+                          ? (_) => setState(() {
+                              _byIdNumber = true;
+                              _bib.clear();
+                            })
+                          : null,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _bib,
+                        enabled: enabled,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _manual(),
+                        keyboardType: _byIdNumber
+                            ? TextInputType.text
+                            : TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: _byIdNumber
+                              ? 'Số CCCD của runner'
+                              : 'Số BIB',
+                          hintText: _byIdNumber
+                              ? 'CCCD khai khi đăng ký (12 số)'
+                              : 'Ví dụ: 000123',
+                          prefixIcon: Icon(
+                            _byIdNumber
+                                ? Icons.credit_card_outlined
+                                : Icons.badge_outlined,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      height: 56,
+                      child: OutlinedButton(
+                        onPressed: enabled ? _manual : null,
+                        child: const Text('Check-in'),
+                      ),
+                    ),
+                  ],
+                ),
+                CheckboxListTile(
+                  value: _proxy,
+                  onChanged: enabled
+                      ? (value) => setState(() => _proxy = value ?? false)
+                      : null,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text('Người khác nhận hộ'),
+                  subtitle: const Text(
+                    'Cần nhập họ tên, CCCD và có kết nối mạng.',
+                  ),
+                ),
+                if (c.lastResult case final result?) ...[
+                  const SizedBox(height: 8),
+                  _result(result),
+                ],
+                if (_proxy) ...[
+                  TextField(
+                    controller: _proxyName,
+                    enabled: enabled,
+                    maxLength: 150,
+                    decoration: const InputDecoration(
+                      labelText: 'Họ tên người nhận hộ',
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _proxyId,
+                    enabled: enabled,
+                    maxLength: 40,
+                    decoration: const InputDecoration(
+                      labelText: 'Số CCCD người nhận hộ',
+                    ),
+                  ),
+                ],
               ],
             ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 12),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: _bib,
-                    enabled: enabled,
-                    textInputAction: TextInputAction.done,
-                    onSubmitted: (_) => _manual(),
-                    keyboardType: _byIdNumber
-                        ? TextInputType.text
-                        : TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: _byIdNumber ? 'Số CCCD của runner' : 'Số BIB',
-                      hintText: _byIdNumber
-                          ? 'CCCD khai khi đăng ký (12 số)'
-                          : 'Ví dụ: 000123',
-                      border: const OutlineInputBorder(),
-                      prefixIcon: Icon(
-                        _byIdNumber
-                            ? Icons.credit_card_outlined
-                            : Icons.badge_outlined,
-                      ),
-                    ),
+                  child: _stat(
+                    'Đã xác nhận',
+                    '$confirmed',
+                    const Color(0xFF166534),
                   ),
                 ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  height: 56,
-                  child: FilledButton(
-                    onPressed: enabled ? _manual : null,
-                    child: const Text('Check-in'),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _stat(
+                    'Chưa check-in',
+                    '${c.entries.where((e) => !e.checkedIn && !byId.containsKey(e.registrationId)).length}',
+                    AppColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _stat(
+                    'Chờ đồng bộ',
+                    '${pending.length}',
+                    AppColors.primaryDark,
                   ),
                 ),
               ],
             ),
-            CheckboxListTile(
-              value: _proxy,
-              onChanged: enabled
-                  ? (value) => setState(() => _proxy = value ?? false)
-                  : null,
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              title: const Text('Người khác nhận hộ'),
-              subtitle: const Text('Ghi họ tên và CCCD người nhận. Cần có mạng.'),
-            ),
-            if (_proxy) ...[
-              TextField(
-                controller: _proxyName,
-                enabled: enabled,
-                maxLength: 150,
-                decoration: const InputDecoration(
-                  labelText: 'Họ tên người nhận hộ',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _proxyId,
-                enabled: enabled,
-                maxLength: 40,
-                decoration: const InputDecoration(
-                  labelText: 'Số CCCD người nhận hộ',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-            const SizedBox(height: 28),
-            Text(
-              'Danh sách runner (${c.entries.length})',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _search,
-              onChanged: (_) => setState(() {}),
-              decoration: const InputDecoration(
-                hintText: 'Tìm theo tên hoặc BIB',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
+            const SizedBox(height: 16),
+            StaffSection(
+              title: 'Danh sách runner (${c.entries.length})',
               children: [
-                for (final filter in EntryFilter.values)
-                  ChoiceChip(
-                    label: Text(switch (filter) {
-                      EntryFilter.all => 'Tất cả',
-                      EntryFilter.checkedIn => 'Đã check-in',
-                      EntryFilter.waiting => 'Chưa check-in',
-                      EntryFilter.pending => 'Chờ đồng bộ',
-                    }),
-                    selected: _filter == filter,
-                    onSelected: (_) => setState(() => _filter = filter),
+                TextField(
+                  controller: _search,
+                  onChanged: (_) => setState(() {}),
+                  decoration: const InputDecoration(
+                    hintText: 'Tìm theo tên hoặc BIB',
+                    prefixIcon: Icon(Icons.search),
                   ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final filter in EntryFilter.values)
+                      ChoiceChip(
+                        label: Text(switch (filter) {
+                          EntryFilter.all => 'Tất cả',
+                          EntryFilter.checkedIn => 'Đã check-in',
+                          EntryFilter.waiting => 'Chưa check-in',
+                          EntryFilter.pending => 'Chờ đồng bộ',
+                        }),
+                        selected: _filter == filter,
+                        onSelected: (_) => setState(() => _filter = filter),
+                      ),
+                  ],
+                ),
               ],
             ),
             const SizedBox(height: 12),
@@ -408,29 +404,27 @@ class _CheckInScreenState extends State<CheckInScreen> {
     },
   );
 
-  Widget _stat(String title, String value, Color color) => Container(
-    padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-    decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.07),
-      borderRadius: BorderRadius.circular(14),
-    ),
-    child: Column(
-      children: [
-        Text(
-          value,
-          style: TextStyle(
-            color: color,
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
+  Widget _stat(String title, String value, Color color) => Card(
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          title,
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 12),
-        ),
-      ],
+          const SizedBox(height: 4),
+          Text(
+            title,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12),
+          ),
+        ],
+      ),
     ),
   );
 
@@ -462,9 +456,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final color = pending?.error != null
         ? AppColors.error
         : row.checkedIn
-        ? AppColors.success
+        ? const Color(0xFF166534)
         : pending != null
-        ? AppColors.primary
+        ? AppColors.primaryDark
         : AppColors.textMuted;
     final label = pending?.error != null
         ? 'Đồng bộ bị từ chối'
@@ -483,7 +477,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             Text(
               'BIB ${row.bibNumber}',
               style: const TextStyle(
-                color: AppColors.primary,
+                color: AppColors.primaryDark,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -498,10 +492,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
               style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 10),
-            Text(
-              label,
-              style: TextStyle(color: color, fontWeight: FontWeight.w600),
-            ),
+            StaffTag(label, color: color),
             if (row.checkedInAt != null)
               Text(
                 _time(row.checkedInAt),
