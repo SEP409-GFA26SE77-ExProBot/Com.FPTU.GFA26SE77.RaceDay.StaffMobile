@@ -6,7 +6,7 @@ import '../../domain/check_in_models.dart';
 import '../controller/check_in_controller.dart';
 import 'qr_scanner_screen.dart';
 
-enum EntryFilter { all, checkedIn, waiting, pending }
+enum EntryFilter { all, checkedIn, waiting, noKit, pending }
 
 class CheckInScreen extends StatefulWidget {
   final CheckInController controller;
@@ -166,6 +166,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           EntryFilter.all => true,
           EntryFilter.checkedIn => row.checkedIn,
           EntryFilter.waiting => !row.checkedIn && queued == null,
+          EntryFilter.noKit => !row.kitCollected,
           EntryFilter.pending => queued != null,
         };
         return matchesFilter &&
@@ -384,6 +385,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       EntryFilter.all => 'Tất cả',
                       EntryFilter.checkedIn => 'Đã check-in',
                       EntryFilter.waiting => 'Chưa check-in',
+                      EntryFilter.noKit => 'Chưa nhận kit',
                       EntryFilter.pending => 'Chờ đồng bộ',
                     }),
                     selected: _filter == filter,
@@ -434,7 +436,71 @@ class _CheckInScreenState extends State<CheckInScreen> {
     ),
   );
 
-  Widget _result(CheckInResult result) => StatusPanel(
+  /// Bước 2 sau check-in, giống web: nút «Xác nhận đã nhận kit» hoặc mốc đã nhận.
+  Widget _kitAction(CheckInEntry row, {required bool pendingSync}) {
+    if (pendingSync) {
+      return const Text(
+        'Xác nhận nhận kit sau khi đồng bộ.',
+        style: TextStyle(fontSize: 12, color: AppColors.primary),
+      );
+    }
+    if (!row.checkedIn) return const SizedBox.shrink();
+    if (row.kitCollected) {
+      return Row(
+        children: [
+          const Icon(
+            Icons.inventory_2_outlined,
+            size: 16,
+            color: AppColors.success,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            'Đã nhận kit · ${_time(row.kitCollectedAt)}',
+            style: const TextStyle(
+              color: AppColors.success,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      );
+    }
+    final busy = c.kitBusy == row.registrationId;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: c.kitBusy != null || c.busy
+            ? null
+            : () => c.confirmKit(row.registrationId),
+        icon: busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.inventory_2_outlined),
+        label: const Text('Xác nhận đã nhận kit'),
+      ),
+    );
+  }
+
+  Widget _result(CheckInResult result) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _resultPanel(result),
+      if (!result.pendingSync && !result.kitCollected)
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text(
+            'Trao BIB/áo xong thì bấm xác nhận. Chưa xác nhận nhận kit thì runner không được chuyển sang «Đang chạy» lúc xuất phát.',
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ),
+      const SizedBox(height: 8),
+      _kitAction(result, pendingSync: result.pendingSync),
+    ],
+  );
+
+  Widget _resultPanel(CheckInResult result) => StatusPanel(
     color: result.alreadyCheckedIn
         ? AppColors.error
         : result.pendingSync
@@ -512,6 +578,21 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 pending!.error!,
                 style: const TextStyle(color: AppColors.error),
               ),
+            if (row.kitNotReceivedReportedAt != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'VĐV báo chưa nhận kit · ${_time(row.kitNotReceivedReportedAt)}',
+                  style: const TextStyle(
+                    color: AppColors.error,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            if (row.checkedIn || pending != null) ...[
+              const SizedBox(height: 8),
+              _kitAction(row, pendingSync: pending != null && !row.checkedIn),
+            ],
           ],
         ),
       ),

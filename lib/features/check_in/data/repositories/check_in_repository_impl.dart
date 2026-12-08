@@ -47,6 +47,34 @@ class CheckInRepositoryImpl implements CheckInRepository {
     }
   }
 
+  @override
+  Future<DateTime> confirmKit(String eventId, String registrationId) async {
+    final Json data;
+    try {
+      data = await remote.confirmKit(eventId, registrationId);
+    } on NetworkException {
+      throw AppException('Xác nhận nhận kit cần kết nối mạng.');
+    }
+    final at = data['kitCollectedAtUtc']?.toString();
+    final parsed = DateTime.tryParse(at ?? '');
+    if (parsed == null) throw AppException('Máy chủ không trả giờ nhận kit.');
+    final key = 'list_$eventId';
+    final rows = local.read(key);
+    if (rows != null) {
+      await local.write(
+        key,
+        rows
+            .map(
+              (row) => row['registrationId'] == registrationId
+                  ? {...row, 'kitCollectedAtUtc': at}
+                  : row,
+            )
+            .toList(),
+      );
+    }
+    return parsed;
+  }
+
   Future<void> _recordResult(CheckInResult result) async {
     final key = 'list_${result.eventId}';
     final rows = local.read(key);
