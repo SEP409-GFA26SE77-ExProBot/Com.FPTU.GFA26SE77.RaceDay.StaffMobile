@@ -46,4 +46,13 @@ class CheckInRemoteDataSource {
     );
     return CheckInResult(Json.from(data as Map));
   }
+
+  Future<Json> confirmKit(String eventId, String registrationId) async {
+    final data = await client.post(
+      ApiEndpoints.confirmKit(eventId, registrationId),
+      token: await _token(),
+      timeout: const Duration(seconds: 8),
+    );
+    return Json.from(data as Map);
+  }
 }
