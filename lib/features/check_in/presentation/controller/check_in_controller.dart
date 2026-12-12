@@ -39,7 +39,11 @@ class CheckInController extends ChangeNotifier {
     try {
       final loaded = await repository.assignments();
       if (_disposed) return;
-      assignments = loaded.value.where((a) => a.role == 'race-staff').toList();
+      assignments = loaded.value
+          .where(
+            (a) => a.role == 'race-staff' && a.status.toLowerCase() == 'active',
+          )
+          .toList();
       offline = loaded.offline;
       final selectedId = selected?.eventId;
       if (selectedId != null) {
@@ -51,9 +55,6 @@ class CheckInController extends ChangeNotifier {
           cancelPreview();
           error = 'Bạn không còn được phân công tại giải này.';
         }
-      } else if (assignments.isNotEmpty) {
-        selected = assignments.first;
-        lastResult = null;
       }
       if (!offline) {
         offline = !await repository.synchronize(
@@ -96,6 +97,15 @@ class CheckInController extends ChangeNotifier {
         notifyListeners();
       }
     }
+  }
+
+  void clearSelection() {
+    if (busy || kitBusy != null || _disposed) return;
+    selected = null;
+    entries = [];
+    lastResult = null;
+    error = null;
+    cancelPreview();
   }
 
   Future<void> select(StaffAssignment assignment) async {

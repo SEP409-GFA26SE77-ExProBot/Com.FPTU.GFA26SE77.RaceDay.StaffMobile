@@ -570,6 +570,7 @@ void main() {
       final controller = CheckInController(repo);
       await controller.refresh();
       expect(await controller.verify(), isNull);
+      await controller.select(controller.assignments.single);
       await controller.submit(qr, fromQr: true);
       expect(controller.preview!.idNumber, '079123456789');
       expect(commits, isEmpty);
@@ -598,6 +599,7 @@ void main() {
     final repo = repository((_) => throw http.ClientException('offline'));
     final controller = CheckInController(repo);
     await controller.refresh();
+    await controller.select(controller.assignments.single);
     await controller.submit(qr, fromQr: true);
     expect(controller.preview!.fromCache, true);
     expect(controller.preview!.idNumber, isNull);
@@ -637,6 +639,7 @@ void main() {
       });
       final controller = CheckInController(repo);
       await controller.refresh();
+      await controller.select(controller.assignments.single);
       await controller.submit(qr, fromQr: true);
       expect(commits, 0);
       await controller.verify();
@@ -715,6 +718,7 @@ void main() {
     });
     final controller = CheckInController(repo);
     await controller.refresh();
+    await controller.select(controller.assignments.single);
     expect(controller.entries.single.checkedIn, isTrue);
     expect(controller.entries.single.kitCollected, isFalse);
 

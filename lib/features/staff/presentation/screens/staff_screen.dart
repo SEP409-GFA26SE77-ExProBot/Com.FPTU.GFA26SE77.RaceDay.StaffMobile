@@ -14,6 +14,7 @@ import '../../../check_in/data/repositories/check_in_repository_impl.dart';
 import '../../../check_in/domain/check_in_repository.dart';
 import '../../../check_in/presentation/controller/check_in_controller.dart';
 import '../../../check_in/presentation/screens/check_in_screen.dart';
+import 'staff_event_selection_screen.dart';
 
 class StaffScreen extends StatefulWidget {
   final UserEntity user;
@@ -134,7 +135,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
           children: [
             const StaffHeader(
               icon: Icons.assignment_ind_outlined,
-              title: 'Check-in runner',
+              title: 'Giải được phân công',
             ),
             const SizedBox(height: 12),
             if (_startupError case final error?)
@@ -153,64 +154,54 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
       listenable: controller,
       builder: (context, _) {
         final selected = controller.selected;
-        return WorkspaceScaffold(
-          title: 'Staff',
-          accountName: accountName,
-          positioningToken: widget.user.token,
-          assignments: controller.assignments,
-          selectedEventId: selected?.eventId,
-          onRefresh: controller.busy ? null : controller.refresh,
-          onSelect: controller.busy ? null : controller.select,
-          onLogout: controller.busy ? null : _logout,
-          drawerNotices: [
-            if (controller.pending.isNotEmpty)
-              StatusPanel(
-                title: 'Chờ đồng bộ check-in',
-                message:
-                    '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
-                icon: Icons.cloud_upload_outlined,
-                action: TextButton(
-                  onPressed: controller.busy ? null : controller.refresh,
-                  child: const Text('Đồng bộ ngay'),
-                ),
-              ),
-            for (final pending in controller.pending)
-              if (pending.error case final error?)
+        return PopScope(
+          canPop: selected == null,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) controller.clearSelection();
+          },
+          child: WorkspaceScaffold(
+            title: 'Staff',
+            accountName: accountName,
+            positioningToken: widget.user.token,
+            assignments: controller.assignments,
+            selectedEventId: selected?.eventId,
+            onRefresh: controller.busy ? null : controller.refresh,
+            onSelect: controller.busy ? null : controller.select,
+            onChooseEvent:
+                selected == null ||
+                    controller.busy ||
+                    controller.kitBusy != null
+                ? null
+                : controller.clearSelection,
+            onLogout: controller.busy ? null : _logout,
+            drawerNotices: [
+              if (controller.pending.isNotEmpty)
                 StatusPanel(
-                  title: 'BIB ${pending.bib} · ${pending.fullName}',
-                  color: AppColors.error,
-                  icon: Icons.error_outline,
-                  message: error,
+                  title: 'Chờ đồng bộ check-in',
+                  message:
+                      '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
+                  icon: Icons.cloud_upload_outlined,
+                  action: TextButton(
+                    onPressed: controller.busy ? null : controller.refresh,
+                    child: const Text('Đồng bộ ngay'),
+                  ),
                 ),
-          ],
-          body: selected == null
-              ? StaffContent(
-                  children: [
-                    const StaffHeader(
-                      icon: Icons.assignment_ind_outlined,
-                      title: 'Check-in runner',
-                    ),
-                    const SizedBox(height: 16),
-                    if (controller.busy)
-                      const LinearProgressIndicator()
-                    else if (_startupError != null || controller.error != null)
-                      StatusPanel(
-                        message: _startupError ?? controller.error!,
-                        color: AppColors.error,
-                        icon: Icons.error_outline,
-                      )
-                    else
-                      const StatusPanel(
-                        message:
-                            'Chưa có phân công Staff. Liên hệ ban tổ chức để được phân công check-in.',
-                        icon: Icons.assignment_ind_outlined,
-                      ),
-                  ],
-                )
-              : CheckInScreen(
-                  key: ValueKey(selected.eventId),
-                  controller: controller,
-                ),
+              for (final pending in controller.pending)
+                if (pending.error case final error?)
+                  StatusPanel(
+                    title: 'BIB ${pending.bib} · ${pending.fullName}',
+                    color: AppColors.error,
+                    icon: Icons.error_outline,
+                    message: error,
+                  ),
+            ],
+            body: selected == null
+                ? StaffEventSelectionScreen(controller: controller)
+                : CheckInScreen(
+                    key: ValueKey(selected.eventId),
+                    controller: controller,
+                  ),
+          ),
         );
       },
     );

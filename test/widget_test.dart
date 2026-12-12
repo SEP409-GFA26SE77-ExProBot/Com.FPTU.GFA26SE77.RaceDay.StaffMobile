@@ -14,8 +14,8 @@ class FakeRepository implements CheckInRepository {
   bool duplicate = false;
   int checkInCalls = 0;
   int kitConfirmCalls = 0;
-  @override
-  Future<Loaded<List<StaffAssignment>>> assignments() async => Loaded([
+  final loadedEventIds = <String>[];
+  List<StaffAssignment> assignedEvents = [
     StaffAssignment({
       'eventId': 'event-1',
       'eventName': 'RaceDay Marathon',
@@ -35,18 +35,31 @@ class FakeRepository implements CheckInRepository {
       'role': 'photographer',
       'status': 'active',
     }),
-  ]);
-  @override
-  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async => Loaded([
-    CheckInEntry({
-      'registrationId': 'r1',
-      'bibNumber': '000123',
-      'fullName': 'Nguyễn An',
-      'status': 'confirmed',
-      'checkedIn': false,
-      'distanceLabel': '10 KM',
+    StaffAssignment({
+      'eventId': 'event-4',
+      'eventName': 'Inactive assignment',
+      'role': 'race-staff',
+      'status': 'inactive',
     }),
-  ]);
+  ];
+  @override
+  Future<Loaded<List<StaffAssignment>>> assignments() async =>
+      Loaded(assignedEvents);
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async {
+    loadedEventIds.add(eventId);
+    return Loaded([
+      CheckInEntry({
+        'registrationId': 'r1',
+        'bibNumber': '000123',
+        'fullName': 'Nguyễn An',
+        'status': 'confirmed',
+        'checkedIn': false,
+        'distanceLabel': '10 KM',
+      }),
+    ]);
+  }
+
   @override
   Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     'registrationId': 'r1',
@@ -106,8 +119,9 @@ void main() {
   });
 
   testWidgets(
-    'Staff opens check-in directly and changes events in the drawer',
+    'Staff chooses an assigned event before check-in and can return or switch events',
     (tester) async {
+      final repository = FakeRepository();
       await tester.pumpWidget(
         MaterialApp(
           home: StaffScreen(
@@ -116,15 +130,34 @@ void main() {
               role: 'Race-staff',
               token: 'demo-token',
             ),
-            repository: FakeRepository(),
+            repository: repository,
           ),
         ),
       );
       await tester.pumpAndSettle();
       expect(find.text('RaceDay Marathon'), findsOneWidget);
-      expect(find.text('Quét QR vé runner'), findsOneWidget);
+      expect(find.text('RaceDay Trail'), findsOneWidget);
+      expect(find.text('Quét QR vé runner'), findsNothing);
       expect(find.text('Thống kê ảnh'), findsNothing);
-      expect(find.text('Giải được phân công'), findsNothing);
+      expect(find.text('Photographer only'), findsNothing);
+      expect(find.text('Giải được phân công'), findsOneWidget);
+      expect(find.text('Inactive assignment'), findsNothing);
+      expect(repository.loadedEventIds, isEmpty);
+
+      await tester.tap(find.text('Vào check-in').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Quét QR vé runner'), findsOneWidget);
+      expect(repository.loadedEventIds, ['event-1']);
+      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.pumpAndSettle();
+      expect(find.text('Giải được phân công'), findsOneWidget);
+      expect(find.text('Quét QR vé runner'), findsNothing);
+      await tester.tap(find.byTooltip('Làm mới'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quét QR vé runner'), findsNothing);
+      expect(repository.loadedEventIds, ['event-1']);
+      await tester.tap(find.text('Vào check-in').first);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Mở menu RaceDay'));
       await tester.pumpAndSettle();
@@ -141,6 +174,59 @@ void main() {
     },
   );
 
+  testWidgets('Even one assignment requires choosing the event', (
+    tester,
+  ) async {
+    final repository = FakeRepository();
+    repository.assignedEvents = [repository.assignedEvents.first];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StaffScreen(
+          user: const UserEntity(
+            username: 'staff',
+            role: 'Race-staff',
+            token: 'demo-token',
+          ),
+          repository: repository,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Giải được phân công'), findsOneWidget);
+    expect(find.text('Vào check-in'), findsOneWidget);
+    expect(repository.loadedEventIds, isEmpty);
+    await tester.tap(find.text('Vào check-in'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quét QR vé runner'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Giải được phân công'), findsOneWidget);
+    expect(find.text('Quét QR vé runner'), findsNothing);
+  });
+
+  testWidgets(
+    'Staff without assignments sees guidance and cannot enter check-in',
+    (tester) async {
+      final repository = FakeRepository()..assignedEvents = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: StaffScreen(
+            user: const UserEntity(
+              username: 'staff',
+              role: 'Race-staff',
+              token: 'demo-token',
+            ),
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Chưa có phân công Staff.'), findsOneWidget);
+      expect(find.text('Vào check-in'), findsNothing);
+      expect(repository.loadedEventIds, isEmpty);
+    },
+  );
+
   testWidgets(
     'Narrow screen manual check-in shows runner and duplicate result',
     (tester) async {
@@ -151,6 +237,7 @@ void main() {
       final repository = FakeRepository();
       final controller = CheckInController(repository);
       await controller.refresh();
+      await controller.select(controller.assignments.first);
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
