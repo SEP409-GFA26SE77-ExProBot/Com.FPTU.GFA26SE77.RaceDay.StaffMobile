@@ -439,39 +439,67 @@ class _CheckInScreenState extends State<CheckInScreen> {
   );
 
   Widget _preview(CheckInPreview preview) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const Divider(height: 24),
       StatusPanel(
-        icon: Icons.assignment_ind_outlined,
+        icon: preview.checkedIn
+            ? Icons.check_circle_outline
+            : Icons.assignment_ind_outlined,
+        color: preview.checkedIn ? AppColors.success : AppColors.primaryDark,
         title: preview.checkedIn
             ? 'Đã check-in trước đó'
             : 'Xác minh thông tin runner',
-        message:
-            '${preview.fullName}\n'
-            'BIB: ${preview.bibNumber}\n'
-            'CCCD: ${preview.idNumber?.isNotEmpty == true
-                ? preview.idNumber
-                : preview.fromCache
-                ? 'Cần kết nối mạng để xem'
-                : 'Chưa cung cấp'}\n'
-            '${preview.distanceLabel}\n'
-            '${preview.checkedIn ? _time(preview.checkedInAt) : 'Chưa ghi nhận check-in. Kiểm tra thông tin trước khi xác nhận.'}',
+        message: preview.checkedIn
+            ? _time(preview.checkedInAt)
+            : 'Chưa ghi nhận check-in. Kiểm tra thông tin trước khi xác nhận.',
       ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        children: [
-          TextButton(
-            onPressed: c.busy ? null : c.cancelPreview,
-            child: Text(preview.checkedIn ? 'Đóng' : 'Huỷ'),
+      const SizedBox(height: 16),
+      Text(
+        preview.fullName,
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+      for (final detail in [
+        (Icons.badge_outlined, 'BIB: ${preview.bibNumber}'),
+        (
+          Icons.credit_card_outlined,
+          'CCCD: ${preview.idNumber?.isNotEmpty == true
+              ? preview.idNumber
+              : preview.fromCache
+              ? 'Cần kết nối mạng để xem'
+              : 'Chưa cung cấp'}',
+        ),
+        (Icons.directions_run_outlined, preview.distanceLabel),
+      ])
+        Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(detail.$1, size: 20, color: AppColors.textMuted),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  detail.$2,
+                  style: const TextStyle(color: AppColors.textPrimary),
+                ),
+              ),
+            ],
           ),
-          if (!preview.checkedIn && c.outsideWindowInput == null)
-            FilledButton.icon(
-              onPressed: c.busy ? null : _verify,
-              icon: const Icon(Icons.verified_outlined),
-              label: const Text('Verify check-in'),
-            ),
-        ],
+        ),
+      const SizedBox(height: 16),
+      if (!preview.checkedIn && c.outsideWindowInput == null)
+        FilledButton.icon(
+          onPressed: c.busy ? null : _verify,
+          icon: const Icon(Icons.verified_outlined),
+          label: const Text('Verify check-in'),
+        ),
+      TextButton(
+        onPressed: c.busy ? null : c.cancelPreview,
+        child: Text(preview.checkedIn ? 'Đóng' : 'Huỷ'),
       ),
     ],
   );

@@ -65,15 +65,40 @@ class StaffEventSelectionScreen extends StatelessWidget {
             child: StaffSection(
               title: assignment.eventName,
               children: [
-                if (_eventDate(assignment) case final date?) ...[
-                  Text('Ngày diễn ra: $date'),
-                  const SizedBox(height: 6),
-                ],
-                Text(assignment.roleLabel),
-                if (assignment.stationLabel case final station?) ...[
-                  const SizedBox(height: 6),
-                  Text(station),
-                ],
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    StaffTag(
+                      assignment.roleLabel,
+                      color: AppColors.primaryDark,
+                    ),
+                  ],
+                ),
+                for (final detail in [
+                  if (_eventDate(assignment) case final date?)
+                    (Icons.calendar_today_outlined, 'Ngày diễn ra: $date'),
+                  if (assignment.stationLabel case final station?)
+                    (Icons.location_on_outlined, station),
+                ])
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(detail.$1, size: 18, color: AppColors.textMuted),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            detail.$2,
+                            style: const TextStyle(
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: controller.busy || controller.error != null

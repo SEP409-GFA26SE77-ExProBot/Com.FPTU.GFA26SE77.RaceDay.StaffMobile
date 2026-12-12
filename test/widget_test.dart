@@ -258,6 +258,7 @@ void main() {
       expect(find.text('Xác nhận đã nhận kit'), findsNothing);
       expect(controller.entries.single.checkedIn, false);
       await tester.ensureVisible(find.text('Verify check-in'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Verify check-in'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Check-in thành công'), findsOneWidget);
