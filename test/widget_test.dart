@@ -13,6 +13,7 @@ import 'package:staff_mobile/features/staff/presentation/screens/staff_screen.da
 class FakeRepository implements CheckInRepository {
   bool duplicate = false;
   int checkInCalls = 0;
+  int kitConfirmCalls = 0;
   @override
   Future<Loaded<List<StaffAssignment>>> assignments() async => Loaded([
     StaffAssignment({
@@ -71,6 +72,12 @@ class FakeRepository implements CheckInRepository {
       'checkedInAtUtc': '2026-10-22T02:30:00Z',
       'distanceLabel': '10 KM',
     });
+  }
+
+  @override
+  Future<DateTime> confirmKit(String eventId, String registrationId) async {
+    kitConfirmCalls++;
+    return DateTime.parse('2026-10-22T02:31:00Z');
   }
 
   @override
@@ -160,6 +167,8 @@ void main() {
       expect(find.textContaining('CCCD: 079123456789'), findsOneWidget);
       expect(find.textContaining('BIB: 000123'), findsOneWidget);
       expect(repository.checkInCalls, 0);
+      expect(repository.kitConfirmCalls, 0);
+      expect(find.text('Xác nhận đã nhận kit'), findsNothing);
       expect(controller.entries.single.checkedIn, false);
       await tester.ensureVisible(find.text('Verify check-in'));
       await tester.tap(find.text('Verify check-in'));
@@ -167,7 +176,17 @@ void main() {
       expect(find.textContaining('Check-in thành công'), findsOneWidget);
       expect(repository.checkInCalls, 1);
       expect(controller.entries.single.checkedIn, true);
+      expect(controller.entries.single.kitCollected, false);
       expect(find.textContaining('BIB 000123 · Nguyễn An'), findsOneWidget);
+      final confirmKit = find.text('Xác nhận đã nhận kit').first;
+      await tester.ensureVisible(confirmKit);
+      await tester.pumpAndSettle();
+      await tester.tap(confirmKit);
+      await tester.pumpAndSettle();
+      expect(repository.kitConfirmCalls, 1);
+      expect(controller.entries.single.kitCollected, true);
+      expect(controller.lastResult!.kitCollected, true);
+      expect(find.text('Xác nhận đã nhận kit'), findsNothing);
       repository.duplicate = true;
       await tester.enterText(
         find.widgetWithText(TextField, 'Số BIB'),

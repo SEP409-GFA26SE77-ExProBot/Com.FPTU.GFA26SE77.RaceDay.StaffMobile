@@ -6,6 +6,9 @@ abstract class CheckInRepository {
   Future<Loaded<List<CheckInEntry>>> entries(String eventId);
   Future<CheckInPreview> preview(CheckInInput input);
   Future<CheckInResult> checkIn(CheckInInput input);
+
+  /// POST /check-in/{registrationId}/kit. Cần mạng; trả giờ máy chủ ghi nhận đã nhận kit.
+  Future<DateTime> confirmKit(String eventId, String registrationId);
   Future<List<PendingCheckIn>> pending();
   Future<bool> synchronize(Set<String> activeEventIds);
 }

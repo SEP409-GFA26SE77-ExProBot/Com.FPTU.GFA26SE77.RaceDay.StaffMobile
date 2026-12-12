@@ -34,6 +34,14 @@ class CheckInEntry {
   bool get checkedIn => data['checkedIn'] == true;
   DateTime? get checkedInAt =>
       DateTime.tryParse(data['checkedInAtUtc']?.toString() ?? '');
+  /// Bước 2: staff bấm «Xác nhận đã nhận kit». Chỉ khi có giá trị này runner mới được chuyển Running lúc xuất phát.
+  DateTime? get kitCollectedAt =>
+      DateTime.tryParse(data['kitCollectedAtUtc']?.toString() ?? '');
+  bool get kitCollected => kitCollectedAt != null;
+
+  /// Runner bấm «Chưa nhận kit» sau khi staff xác nhận.
+  DateTime? get kitNotReceivedReportedAt =>
+      DateTime.tryParse(data['kitNotReceivedReportedAtUtc']?.toString() ?? '');
   String get distanceLabel =>
       data['distanceLabel'] as String? ??
       (data['distanceKm'] != null
