@@ -37,6 +37,16 @@ class CheckInRemoteDataSource {
         .toList();
   }
 
+  Future<CheckInPreview> preview(Json body) async {
+    final data = await client.post(
+      '${ApiEndpoints.checkIn}/preview',
+      token: await _token(),
+      body: body,
+      timeout: const Duration(seconds: 8),
+    );
+    return CheckInPreview(Json.from(data as Map));
+  }
+
   Future<CheckInResult> checkIn(Json body) async {
     final data = await client.post(
       ApiEndpoints.checkIn,

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:staff_mobile/core/constants/app_colors.dart';
 import 'package:staff_mobile/core/theme/app_theme.dart';
 import 'package:staff_mobile/features/authentication/domain/entities/user_entity.dart';
 import 'package:staff_mobile/features/authentication/presentation/screens/login_screen.dart';
@@ -10,10 +9,10 @@ import 'package:staff_mobile/features/check_in/domain/check_in_repository.dart';
 import 'package:staff_mobile/features/check_in/presentation/controller/check_in_controller.dart';
 import 'package:staff_mobile/features/check_in/presentation/screens/check_in_screen.dart';
 import 'package:staff_mobile/features/staff/presentation/screens/staff_screen.dart';
-import 'package:staff_mobile/shared/widgets/status_panel.dart';
 
 class FakeRepository implements CheckInRepository {
   bool duplicate = false;
+  int checkInCalls = 0;
   @override
   Future<Loaded<List<StaffAssignment>>> assignments() async => Loaded([
     StaffAssignment({
@@ -48,16 +47,32 @@ class FakeRepository implements CheckInRepository {
     }),
   ]);
   @override
-  Future<CheckInResult> checkIn(CheckInInput input) async => CheckInResult({
+  Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     'registrationId': 'r1',
     'eventId': input.eventId,
     'bibNumber': input.bib,
     'fullName': 'Nguyễn An',
+    'idNumber': '079123456789',
     'status': 'confirmed',
-    'alreadyCheckedIn': duplicate,
-    'checkedInAtUtc': '2026-10-22T02:30:00Z',
+    'checkedIn': duplicate,
+    'checkedInAtUtc': duplicate ? '2026-10-22T02:30:00Z' : null,
     'distanceLabel': '10 KM',
   });
+  @override
+  Future<CheckInResult> checkIn(CheckInInput input) async {
+    checkInCalls++;
+    return CheckInResult({
+      'registrationId': 'r1',
+      'eventId': input.eventId,
+      'bibNumber': input.bib,
+      'fullName': 'Nguyễn An',
+      'status': 'confirmed',
+      'alreadyCheckedIn': duplicate,
+      'checkedInAtUtc': '2026-10-22T02:30:00Z',
+      'distanceLabel': '10 KM',
+    });
+  }
+
   @override
   Future<List<PendingCheckIn>> pending() async => [];
   @override
@@ -140,31 +155,31 @@ void main() {
         find.widgetWithText(TextField, 'Số BIB'),
         '000123',
       );
-      await tester.tap(find.text('Check-in'));
+      await tester.tap(find.text('Tra cứu'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('CCCD: 079123456789'), findsOneWidget);
+      expect(find.textContaining('BIB: 000123'), findsOneWidget);
+      expect(repository.checkInCalls, 0);
+      expect(controller.entries.single.checkedIn, false);
+      await tester.ensureVisible(find.text('Verify check-in'));
+      await tester.tap(find.text('Verify check-in'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Check-in thành công'), findsOneWidget);
-      expect(
-        tester.widget<StatusPanel>(find.byType(StatusPanel)).color,
-        AppColors.success,
-      );
+      expect(repository.checkInCalls, 1);
+      expect(controller.entries.single.checkedIn, true);
       expect(find.textContaining('BIB 000123 · Nguyễn An'), findsOneWidget);
       repository.duplicate = true;
       await tester.enterText(
         find.widgetWithText(TextField, 'Số BIB'),
         '000123',
       );
-      await tester.ensureVisible(find.text('Check-in'));
-      await tester.tap(find.text('Check-in'));
+      await tester.ensureVisible(find.text('Tra cứu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Tra cứu'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Đã check-in trước đó'), findsOneWidget);
-      expect(
-        tester.widget<StatusPanel>(find.byType(StatusPanel)).color,
-        AppColors.error,
-      );
-      expect(
-        tester.widget<StatusPanel>(find.byType(StatusPanel)).icon,
-        Icons.error_outline,
-      );
+      expect(find.text('Verify check-in'), findsNothing);
+      expect(repository.checkInCalls, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();

@@ -37,6 +37,20 @@ class CheckInRepositoryImpl implements CheckInRepository {
   }
 
   @override
+  Future<CheckInPreview> preview(CheckInInput input) async {
+    try {
+      return await remote.preview(input.toJson());
+    } on NetworkException {
+      final row = _offlineEntry(input);
+      return CheckInPreview({
+        ...row.data,
+        'eventId': input.eventId,
+        'fromCache': true,
+      });
+    }
+  }
+
+  @override
   Future<CheckInResult> checkIn(CheckInInput input) async {
     try {
       final result = await remote.checkIn(input.toJson());
@@ -74,7 +88,7 @@ class CheckInRepositoryImpl implements CheckInRepository {
     );
   }
 
-  Future<CheckInResult> _queueOffline(CheckInInput input) async {
+  CheckInEntry _offlineEntry(CheckInInput input) {
     final active = (local.read('assignments') ?? []).any(
       (a) => a['eventId'] == input.eventId && a['status'] == 'active',
     );
@@ -108,6 +122,11 @@ class CheckInRepositoryImpl implements CheckInRepository {
     if (row.status != 'confirmed') {
       throw AppException('Chỉ runner đã được duyệt mới được check-in.');
     }
+    return row;
+  }
+
+  Future<CheckInResult> _queueOffline(CheckInInput input) async {
+    final row = _offlineEntry(input);
     final queue = local.pending;
     final existing = queue.where(
       (p) =>

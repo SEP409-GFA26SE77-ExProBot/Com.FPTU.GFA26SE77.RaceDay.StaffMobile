@@ -12,6 +12,8 @@ class CheckInController extends ChangeNotifier {
   List<PendingCheckIn> pending = [];
   StaffAssignment? selected;
   CheckInResult? lastResult;
+  CheckInPreview? preview;
+  CheckInInput? _previewInput;
   String? error;
   bool busy = false;
   bool offline = false;
@@ -46,6 +48,7 @@ class CheckInController extends ChangeNotifier {
         if (selected == null) {
           entries = [];
           lastResult = null;
+          cancelPreview();
           error = 'Bạn không còn được phân công tại giải này.';
         }
       } else if (assignments.isNotEmpty) {
@@ -64,6 +67,7 @@ class CheckInController extends ChangeNotifier {
       if (e is! NetworkException) {
         selected = null;
         entries = [];
+        cancelPreview();
       }
     } finally {
       if (!_disposed) {
@@ -97,6 +101,7 @@ class CheckInController extends ChangeNotifier {
   Future<void> select(StaffAssignment assignment) async {
     if (busy || _disposed) return;
     selected = assignment;
+    cancelPreview();
     entries = [];
     lastResult = null;
     error = null;
@@ -124,7 +129,7 @@ class CheckInController extends ChangeNotifier {
   CheckInInput? outsideWindowInput;
   String? outsideWindowMessage;
 
-  Future<CheckInResult?> submit(
+  Future<CheckInPreview?> submit(
     String value, {
     required bool fromQr,
     bool byIdNumber = false,
@@ -132,6 +137,7 @@ class CheckInController extends ChangeNotifier {
     String? proxyIdNumber,
   }) async {
     if (busy || selected == null || _disposed) return null;
+    cancelPreview();
     final eventId = selected!.eventId;
     final CheckInInput input;
     try {
@@ -148,7 +154,43 @@ class CheckInController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+    busy = true;
+    error = null;
+    lastResult = null;
+    notifyListeners();
+    try {
+      final result = await repository.preview(input);
+      if (_disposed) return null;
+      preview = result;
+      _previewInput = input;
+      offline = result.fromCache;
+      return result;
+    } catch (e) {
+      error = e.toString();
+      return null;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<CheckInResult?> verify() async {
+    final input = _previewInput;
+    if (input == null ||
+        preview == null ||
+        preview!.checkedIn ||
+        selected?.eventId != input.eventId) {
+      return null;
+    }
     return _send(input);
+  }
+
+  void cancelPreview() {
+    preview = null;
+    _previewInput = null;
+    outsideWindowInput = null;
+    outsideWindowMessage = null;
+    notifyListeners();
   }
 
   /// Gửi lại lượt quét vừa bị chặn, kèm lý do phát kit ngoài giờ.
@@ -181,6 +223,7 @@ class CheckInController extends ChangeNotifier {
       final result = await repository.checkIn(input);
       if (_disposed) return null;
       lastResult = result;
+      cancelPreview();
       offline = result.fromCache;
       pending = await repository.pending();
       if (!result.pendingSync) {

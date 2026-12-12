@@ -548,6 +548,110 @@ void main() {
   );
 
   test(
+    'QR preview only commits after verification and never persists CCCD',
+    () async {
+      final commits = <Json>[];
+      final repo = repository((request) {
+        if (request.url.path.endsWith('/staff/me')) {
+          return response([assignment]);
+        }
+        if (request.url.path.endsWith('/check-ins')) return response([runner]);
+        if (request.url.path.endsWith('/preview')) {
+          expect(jsonDecode(request.body)['qrPayload'], qr);
+          return response({
+            ...runner,
+            'eventId': eventId,
+            'idNumber': '079123456789',
+          });
+        }
+        commits.add(Json.from(jsonDecode(request.body) as Map));
+        return response(serverResult);
+      });
+      final controller = CheckInController(repo);
+      await controller.refresh();
+      expect(await controller.verify(), isNull);
+      await controller.submit(qr, fromQr: true);
+      expect(controller.preview!.idNumber, '079123456789');
+      expect(commits, isEmpty);
+      expect(controller.entries.single.checkedIn, false);
+      expect(await repo.pending(), isEmpty);
+      expect(
+        prefs.getKeys().any(
+          (key) => prefs.get(key).toString().contains('079123456789'),
+        ),
+        false,
+      );
+      controller.cancelPreview();
+      expect(await controller.verify(), isNull);
+      expect(commits, isEmpty);
+      await controller.submit(qr, fromQr: true);
+      await controller.verify();
+      expect(commits.single['qrPayload'], qr);
+      expect(controller.preview, isNull);
+      expect(controller.entries.single.checkedIn, true);
+      controller.dispose();
+    },
+  );
+
+  test('Offline preview does not queue until staff verifies', () async {
+    await seed();
+    final repo = repository((_) => throw http.ClientException('offline'));
+    final controller = CheckInController(repo);
+    await controller.refresh();
+    await controller.submit(qr, fromQr: true);
+    expect(controller.preview!.fromCache, true);
+    expect(controller.preview!.idNumber, isNull);
+    expect(await repo.pending(), isEmpty);
+    controller.cancelPreview();
+    expect(await repo.pending(), isEmpty);
+    await controller.submit(qr, fromQr: true);
+    await controller.verify();
+    expect((await repo.pending()).length, 1);
+    expect(controller.entries.single.checkedIn, false);
+    expect(controller.lastResult!.pendingSync, true);
+    controller.dispose();
+  });
+
+  test(
+    'Outside-window confirmation keeps preview until explicit reason submission',
+    () async {
+      var commits = 0;
+      final repo = repository((request) {
+        if (request.url.path.endsWith('/staff/me')) {
+          return response([assignment]);
+        }
+        if (request.url.path.endsWith('/check-ins')) return response([runner]);
+        if (request.url.path.endsWith('/preview')) {
+          return response({...runner, 'eventId': eventId});
+        }
+        commits++;
+        final body = jsonDecode(request.body) as Json;
+        if (body['outsideWindowReason'] == null) {
+          return response({
+            'error': 'Ngoài giờ nhận kit',
+            'code': 'KIT_OUTSIDE_WINDOW',
+          }, 400);
+        }
+        expect(body['outsideWindowReason'], 'BTC đồng ý');
+        return response(serverResult);
+      });
+      final controller = CheckInController(repo);
+      await controller.refresh();
+      await controller.submit(qr, fromQr: true);
+      expect(commits, 0);
+      await controller.verify();
+      expect(controller.preview, isNotNull);
+      expect(controller.entries.single.checkedIn, false);
+      expect(controller.outsideWindowInput, isNotNull);
+      await controller.submitOutsideWindow('BTC đồng ý');
+      expect(commits, 2);
+      expect(controller.preview, isNull);
+      expect(controller.entries.single.checkedIn, true);
+      controller.dispose();
+    },
+  );
+
+  test(
     'Controller suppresses concurrent submits and can be disposed during a request',
     () async {
       final completion = Completer<http.Response>();

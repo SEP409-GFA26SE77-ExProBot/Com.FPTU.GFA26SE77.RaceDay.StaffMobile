@@ -54,26 +54,29 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
     if (!mounted) return;
     if (raw != null && c.selected?.eventId == assignment.eventId) {
-      final result = await c.submit(
+      await c.submit(
         raw,
         fromQr: true,
         proxyName: _proxy ? _proxyName.text : null,
         proxyIdNumber: _proxy ? _proxyId.text : null,
       );
-      if (mounted && result != null) _clearProxy();
     }
     if (mounted) setState(() => _scanning = false);
   }
 
   Future<void> _manual() async {
     FocusScope.of(context).unfocus();
-    final result = await c.submit(
+    await c.submit(
       _bib.text,
       fromQr: false,
       byIdNumber: _byIdNumber,
       proxyName: _proxy ? _proxyName.text : null,
       proxyIdNumber: _proxy ? _proxyId.text : null,
     );
+  }
+
+  Future<void> _verify() async {
+    final result = await c.verify();
     if (mounted && result != null) {
       _bib.clear();
       _clearProxy();
@@ -160,7 +163,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
         return matchesFilter &&
             ('${row.fullName} ${row.bibNumber}'.toLowerCase().contains(query));
       }).toList();
-      final enabled = assignment != null && !c.busy && !_scanning;
+      final enabled =
+          assignment != null && !c.busy && !_scanning && c.preview == null;
       return RefreshIndicator(
         onRefresh: c.refresh,
         child: StaffContent(
@@ -284,7 +288,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       height: 56,
                       child: OutlinedButton(
                         onPressed: enabled ? _manual : null,
-                        child: const Text('Check-in'),
+                        child: const Text('Tra cứu'),
                       ),
                     ),
                   ],
@@ -304,6 +308,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 if (c.lastResult case final result?) ...[
                   const SizedBox(height: 8),
                   _result(result),
+                ],
+                if (c.preview case final preview?) ...[
+                  const SizedBox(height: 8),
+                  _preview(preview),
                 ],
                 if (_proxy) ...[
                   TextField(
@@ -426,6 +434,44 @@ class _CheckInScreenState extends State<CheckInScreen> {
         ],
       ),
     ),
+  );
+
+  Widget _preview(CheckInPreview preview) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      StatusPanel(
+        icon: Icons.assignment_ind_outlined,
+        title: preview.checkedIn
+            ? 'Đã check-in trước đó'
+            : 'Xác minh thông tin runner',
+        message:
+            '${preview.fullName}\n'
+            'BIB: ${preview.bibNumber}\n'
+            'CCCD: ${preview.idNumber?.isNotEmpty == true
+                ? preview.idNumber
+                : preview.fromCache
+                ? 'Cần kết nối mạng để xem'
+                : 'Chưa cung cấp'}\n'
+            '${preview.distanceLabel}\n'
+            '${preview.checkedIn ? _time(preview.checkedInAt) : 'Chưa ghi nhận check-in. Kiểm tra thông tin trước khi xác nhận.'}',
+      ),
+      const SizedBox(height: 8),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: c.busy ? null : c.cancelPreview,
+            child: Text(preview.checkedIn ? 'Đóng' : 'Huỷ'),
+          ),
+          if (!preview.checkedIn && c.outsideWindowInput == null)
+            FilledButton.icon(
+              onPressed: c.busy ? null : _verify,
+              icon: const Icon(Icons.verified_outlined),
+              label: const Text('Verify check-in'),
+            ),
+        ],
+      ),
+    ],
   );
 
   Widget _result(CheckInResult result) => StatusPanel(
