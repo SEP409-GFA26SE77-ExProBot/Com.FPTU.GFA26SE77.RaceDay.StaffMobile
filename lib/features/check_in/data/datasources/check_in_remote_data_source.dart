@@ -27,9 +27,9 @@ class CheckInRemoteDataSource {
   Future<List<StaffAssignment>> assignments() async =>
       StaffAssignmentsRemoteDataSource(client).load(await _token());
 
-  Future<List<CheckInEntry>> entries(String eventId) async {
+  Future<List<CheckInEntry>> entries(String eventId, {String? groupId}) async {
     final data = await client.get(
-      ApiEndpoints.checkIns(eventId),
+      ApiEndpoints.checkIns(eventId, groupId: groupId),
       token: await _token(),
     );
     return (data as List)

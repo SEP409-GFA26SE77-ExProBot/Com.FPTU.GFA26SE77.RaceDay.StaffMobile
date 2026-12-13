@@ -10,6 +10,13 @@ Flutter app for event staff (Race-staff, Photographer): kit check-in (QR, BIB, C
 - `AppException` carries the API `code`; `api_client.dart` parses it.
 - Broom wagon (Race-staff with duty "Xe chốt đoàn"): `PositioningApi.report` returns `(zone, broomCheckpoint)`; when the server records a new checkpoint arrival, `PositionTracking.broomArrival` is set for 15 s and `workspace_scaffold.dart` shows the green "Đã tới checkpoint …" toast. DNF of runners behind the broom is done by the server.
 
+## Group tickets (2026-12-13)
+
+- Check-in list, preview and result include `groupId` and `isProxy`. Show individual/group/proxy-registration badges. The "Xem thành viên" sheet loads all statuses via `GET /api/v1/event/check-ins?eventId=...&groupId=...`; the API uses the existing event check-in authorization and returns no identity-document or ticket credentials in this list.
+- Select one confirmed member to preview their identity before check-in; check-in and kit confirmation remain per registration. Members awaiting payment/approval or cancelled have no check-in action. Group cache and on-screen counts update only for the affected registration.
+- The "Người khác nhận hộ" checkbox and pickup-person inputs are removed from StaffMobile. Registration-on-behalf (`isProxy`) remains a ticket label; historical pickup audit fields and backend compatibility remain intact.
+- Verified with Flutter tests (37), backend `CheckInWorkflowTests` (53), and Mobile MCP on a headless Pixel 6 using local fixture accounts. The fixture group has three members: one checked in with kit confirmed, one untouched, and one pending approval. No live payment or outbound email/push was used.
+
 ## Open work
 
 - None of the changes above were run through `flutter analyze` / `flutter test` (no Flutter in the Claude environment). Run both before the next release; tests are in `test/check_in_flow_test.dart`.

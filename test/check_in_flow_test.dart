@@ -110,6 +110,83 @@ void main() {
   }
 
   test(
+    'Group lookup, check-in and kit confirmation update only the selected member',
+    () async {
+      final members = [
+        {...runner, 'groupId': 'group-1', 'isProxy': false},
+        {
+          ...runner,
+          'registrationId': 'registration-2',
+          'bibNumber': '000124',
+          'fullName': 'Nguyễn Bình',
+          'groupId': 'group-1',
+          'isProxy': true,
+        },
+        {
+          ...runner,
+          'registrationId': 'registration-3',
+          'bibNumber': '',
+          'fullName': 'Chờ duyệt',
+          'status': 'pending_approval',
+          'groupId': 'group-1',
+          'isProxy': true,
+        },
+      ];
+      final requests = <http.Request>[];
+      final repo = repository((r) {
+        requests.add(r);
+        if (r.url.path.endsWith('/staff/me')) return response([assignment]);
+        if (r.url.path.endsWith('/check-ins')) {
+          expect(r.url.queryParameters['eventId'], eventId);
+          return response(
+            r.url.queryParameters['groupId'] == 'group-1'
+                ? members
+                : members.take(2).toList(),
+          );
+        }
+        if (r.url.path.endsWith('/kit')) {
+          return response({'kitCollectedAtUtc': '2026-12-13T10:00:00Z'});
+        }
+        final body = jsonDecode(r.body) as Map;
+        expect(body.containsKey('proxyName'), isFalse);
+        expect(body.containsKey('proxyIdNumber'), isFalse);
+        final member = members.firstWhere((m) => m['bibNumber'] == body['bib']);
+        if (r.url.path.endsWith('/preview')) {
+          return response({...member, 'eventId': eventId});
+        }
+        member['checkedIn'] = true;
+        member['checkedInAtUtc'] = '2026-12-13T09:59:00Z';
+        return response({...member, 'eventId': eventId});
+      });
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      await c.submit('000124', fromQr: false);
+      expect(c.preview!.isProxy, isTrue);
+      expect(c.groupMembers, hasLength(3));
+      expect(c.groupMembers.last.status, 'pending_approval');
+      expect(requests.where((r) => r.url.path.endsWith('/check-in')), isEmpty);
+      await c.verify();
+      expect(c.groupMembers[0].checkedIn, isFalse);
+      expect(c.groupMembers[1].checkedIn, isTrue);
+      expect(await c.confirmKit('registration-2'), isTrue);
+      expect(c.groupMembers[0].kitCollected, isFalse);
+      expect(c.groupMembers[1].kitCollected, isTrue);
+      expect(requests.last.url.path, endsWith('/registration-2/kit'));
+      final offlineRepo = repository((_) => throw NetworkException());
+      final cached = await offlineRepo.groupMembers(eventId, 'group-1');
+      expect(cached.offline, isTrue);
+      expect(cached.value[1].checkedIn, isTrue);
+      expect(cached.value[1].kitCollected, isTrue);
+      expect(cached.value[0].kitCollected, isFalse);
+      c.clearSelection();
+      expect(c.groupId, isNull);
+      expect(c.groupMembers, isEmpty);
+      c.dispose();
+    },
+  );
+
+  test(
     'Current and cached legacy assignment roles use the Race-staff label',
     () {
       for (final role in [

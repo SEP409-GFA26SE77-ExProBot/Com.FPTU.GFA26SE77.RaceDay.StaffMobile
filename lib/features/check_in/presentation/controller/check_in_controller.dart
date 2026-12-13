@@ -14,6 +14,10 @@ class CheckInController extends ChangeNotifier {
   CheckInResult? lastResult;
   CheckInPreview? preview;
   CheckInInput? _previewInput;
+  String? groupId, groupError;
+  List<CheckInEntry> groupMembers = [];
+  bool groupLoading = false, groupOffline = false;
+  int _groupVersion = 0;
   String? error;
   bool busy = false;
   bool offline = false;
@@ -50,6 +54,7 @@ class CheckInController extends ChangeNotifier {
         final matches = assignments.where((a) => a.eventId == selectedId);
         selected = matches.isEmpty ? null : matches.first;
         if (selected == null) {
+          closeGroup();
           entries = [];
           lastResult = null;
           cancelPreview();
@@ -62,11 +67,13 @@ class CheckInController extends ChangeNotifier {
         );
       }
       if (selected != null) await _loadEntries();
+      if (selected != null && groupId != null) await loadGroup(groupId!);
     } catch (e) {
       error = e.toString();
       // Do not keep an operable event context after authorization/load failures.
       if (e is! NetworkException) {
         selected = null;
+        closeGroup();
         entries = [];
         cancelPreview();
       }
@@ -102,6 +109,7 @@ class CheckInController extends ChangeNotifier {
   void clearSelection() {
     if (busy || kitBusy != null || _disposed) return;
     selected = null;
+    closeGroup();
     entries = [];
     lastResult = null;
     error = null;
@@ -111,6 +119,7 @@ class CheckInController extends ChangeNotifier {
   Future<void> select(StaffAssignment assignment) async {
     if (busy || _disposed) return;
     selected = assignment;
+    closeGroup();
     cancelPreview();
     entries = [];
     lastResult = null;
@@ -133,6 +142,46 @@ class CheckInController extends ChangeNotifier {
     if (_disposed) return;
     entries = loaded.value;
     offline = offline || loaded.offline;
+  }
+
+  void closeGroup() {
+    _groupVersion++;
+    groupId = null;
+    groupMembers = [];
+    groupError = null;
+    groupLoading = false;
+    groupOffline = false;
+    notifyListeners();
+  }
+
+  Future<void> loadGroup(String id) async {
+    final eventId = selected?.eventId;
+    if (_disposed || eventId == null) return;
+    final version = ++_groupVersion;
+    if (groupId != id) groupMembers = [];
+    groupId = id;
+    groupError = null;
+    groupLoading = true;
+    notifyListeners();
+    try {
+      final loaded = await repository.groupMembers(eventId, id);
+      if (_disposed ||
+          version != _groupVersion ||
+          selected?.eventId != eventId) {
+        return;
+      }
+      groupMembers = loaded.value;
+      groupOffline = loaded.offline;
+    } catch (e) {
+      if (_disposed || version != _groupVersion) return;
+      groupError = e.toString();
+      groupMembers = [];
+    } finally {
+      if (!_disposed && version == _groupVersion) {
+        groupLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   /// Lượt quét bị máy chủ chặn vì ngoài giờ nhận kit; màn hình hỏi lý do rồi gọi [submitOutsideWindow].
@@ -174,6 +223,11 @@ class CheckInController extends ChangeNotifier {
       preview = result;
       _previewInput = input;
       offline = result.fromCache;
+      if (result.groupId case final id?) {
+        await loadGroup(id);
+      } else {
+        closeGroup();
+      }
       return result;
     } catch (e) {
       error = e.toString();
@@ -242,6 +296,12 @@ class CheckInController extends ChangeNotifier {
               ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
               : e,
       ];
+      groupMembers = [
+        for (final e in groupMembers)
+          e.registrationId == registrationId
+              ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
+              : e,
+      ];
       final last = lastResult;
       if (last != null && last.registrationId == registrationId) {
         lastResult = CheckInResult({...last.data, 'kitCollectedAtUtc': value});
@@ -285,6 +345,12 @@ class CheckInController extends ChangeNotifier {
         entries = [
           updated,
           ...entries.where((e) => e.registrationId != result.registrationId),
+        ];
+        groupMembers = [
+          for (final e in groupMembers)
+            e.registrationId == result.registrationId
+                ? CheckInEntry({...e.data, ...updated.data})
+                : e,
         ];
       }
       return result;

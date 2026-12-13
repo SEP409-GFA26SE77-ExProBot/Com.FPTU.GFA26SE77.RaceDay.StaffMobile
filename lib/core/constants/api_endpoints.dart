@@ -20,6 +20,7 @@ class ApiEndpoints {
   static String get login => '$baseUrl/api/v1/iam/auth/login';
   static String get assignments => '$baseUrl/api/v1/event/staff/me';
   static String get checkIn => '$baseUrl/api/v1/event/check-in';
+
   /// Bước 2 sau check-in: staff xác nhận đã trao kit (giống UserWeb/admin-fe).
   static String confirmKit(String eventId, String registrationId) => Uri.parse(
     '$baseUrl/api/v1/event/check-in/${Uri.encodeComponent(registrationId)}/kit',
@@ -29,7 +30,8 @@ class ApiEndpoints {
   static String photographerPhotos(String eventId, String bucket) => Uri.parse(
     '$baseUrl/api/v1/photo/photographer/events/${Uri.encodeComponent(eventId)}/photos/$bucket',
   ).replace(queryParameters: {'page': '1', 'pageSize': '1'}).toString();
-  static String checkIns(String eventId) => Uri.parse(
-    '$baseUrl/api/v1/event/check-ins',
-  ).replace(queryParameters: {'eventId': eventId}).toString();
+  static String checkIns(String eventId, {String? groupId}) =>
+      Uri.parse('$baseUrl/api/v1/event/check-ins')
+          .replace(queryParameters: {'eventId': eventId, 'groupId': ?groupId})
+          .toString();
 }

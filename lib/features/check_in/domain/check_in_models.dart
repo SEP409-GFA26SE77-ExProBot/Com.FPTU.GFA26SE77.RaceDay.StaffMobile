@@ -30,10 +30,27 @@ class CheckInEntry {
   String get registrationId => data['registrationId'] as String;
   String get bibNumber => data['bibNumber'] as String? ?? '';
   String get fullName => data['fullName'] as String? ?? '';
+  String? get groupId => data['groupId'] as String?;
+  bool get isProxy => data['isProxy'] == true;
+  String get ticketLabel => groupId == null
+      ? 'Vé cá nhân'
+      : isProxy
+      ? 'Vé nhóm · Đăng ký hộ'
+      : 'Vé nhóm · Chính chủ';
+  String get registrationStatusLabel => switch (status) {
+    'pending_payment' => 'Chờ thanh toán',
+    'pending_approval' => 'Chờ duyệt hồ sơ',
+    'confirmed' => 'Đã xác nhận',
+    'rejected' => 'Hồ sơ bị từ chối',
+    'cancelled' => 'Đã hủy',
+    'finished' => 'Đã hoàn thành',
+    _ => 'Chưa đủ điều kiện check-in',
+  };
   String get status => data['status'] as String? ?? '';
   bool get checkedIn => data['checkedIn'] == true;
   DateTime? get checkedInAt =>
       DateTime.tryParse(data['checkedInAtUtc']?.toString() ?? '');
+
   /// Bước 2: staff bấm «Xác nhận đã nhận kit». Chỉ khi có giá trị này runner mới được chuyển Running lúc xuất phát.
   DateTime? get kitCollectedAt =>
       DateTime.tryParse(data['kitCollectedAtUtc']?.toString() ?? '');

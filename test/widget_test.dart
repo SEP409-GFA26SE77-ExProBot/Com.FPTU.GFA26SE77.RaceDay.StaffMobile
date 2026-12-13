@@ -61,6 +61,12 @@ class FakeRepository implements CheckInRepository {
   }
 
   @override
+  Future<Loaded<List<CheckInEntry>>> groupMembers(
+    String eventId,
+    String groupId,
+  ) async => const Loaded([]);
+
+  @override
   Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     'registrationId': 'r1',
     'eventId': input.eventId,
@@ -99,7 +105,122 @@ class FakeRepository implements CheckInRepository {
   Future<bool> synchronize(Set<String> activeEventIds) async => true;
 }
 
+class GroupRepositoryFixture extends FakeRepository {
+  final members = [
+    {
+      'registrationId': 'r1',
+      'bibNumber': '000123',
+      'fullName': 'Nguyễn An',
+      'status': 'confirmed',
+      'checkedIn': false,
+      'groupId': 'g1',
+      'isProxy': false,
+    },
+    {
+      'registrationId': 'r2',
+      'bibNumber': '000124',
+      'fullName': 'Nguyễn Bình',
+      'status': 'confirmed',
+      'checkedIn': false,
+      'groupId': 'g1',
+      'isProxy': true,
+    },
+    {
+      'registrationId': 'r3',
+      'bibNumber': '',
+      'fullName': 'Người chờ duyệt',
+      'status': 'pending_approval',
+      'checkedIn': false,
+      'groupId': 'g1',
+      'isProxy': true,
+    },
+  ];
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async =>
+      Loaded(members.take(2).map(CheckInEntry.new).toList());
+  @override
+  Future<Loaded<List<CheckInEntry>>> groupMembers(
+    String eventId,
+    String groupId,
+  ) async => Loaded(members.map(CheckInEntry.new).toList());
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
+    ...members.firstWhere((m) => m['bibNumber'] == input.bib),
+    'eventId': input.eventId,
+  });
+  @override
+  Future<CheckInResult> checkIn(CheckInInput input) async {
+    checkInCalls++;
+    final member = members.firstWhere((m) => m['bibNumber'] == input.bib);
+    member['checkedIn'] = true;
+    return CheckInResult({
+      ...member,
+      'eventId': input.eventId,
+      'checkedInAtUtc': '2026-12-13T10:00:00Z',
+    });
+  }
+}
+
 void main() {
+  for (final width in [375.0, 768.0]) {
+    testWidgets(
+      'Group sheet at width $width selects one runner and has no pickup proxy inputs',
+      (tester) async {
+        tester.view.physicalSize = Size(width, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final repo = GroupRepositoryFixture();
+        final c = CheckInController(repo);
+        await c.refresh();
+        await c.select(c.assignments.first);
+        await c.submit('000123', fromQr: false);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: Scaffold(body: CheckInScreen(controller: c)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Người khác nhận hộ'), findsNothing);
+        expect(find.text('Họ tên người nhận hộ'), findsNothing);
+        expect(find.text('Vé nhóm · Chính chủ'), findsWidgets);
+        final viewGroup = find.text('Xem thành viên').first;
+        await tester.ensureVisible(viewGroup);
+        await tester.pumpAndSettle();
+        await tester.tap(viewGroup);
+        await tester.pumpAndSettle();
+        expect(find.text('Thành viên trong nhóm'), findsOneWidget);
+        expect(find.text('Chờ duyệt hồ sơ'), findsOneWidget);
+        expect(find.byKey(const Key('group-check-in-r3')), findsNothing);
+        final second = find.byKey(const Key('group-check-in-r2'));
+        await tester.ensureVisible(second);
+        await tester.pumpAndSettle();
+        await tester.tap(second);
+        await tester.pumpAndSettle();
+        expect(c.preview!.registrationId, 'r2');
+        expect(
+          tester
+              .widget<TextField>(find.widgetWithText(TextField, 'Số BIB'))
+              .controller!
+              .text,
+          '000124',
+        );
+        expect(repo.checkInCalls, 0);
+        final verify = find.text('Verify check-in');
+        await tester.ensureVisible(verify);
+        await tester.pumpAndSettle();
+        await tester.tap(verify);
+        await tester.pumpAndSettle();
+        expect(c.groupMembers.first.checkedIn, isFalse);
+        expect(c.groupMembers[1].checkedIn, isTrue);
+        expect(repo.checkInCalls, 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox());
+        c.dispose();
+      },
+    );
+  }
   testWidgets('Login starts empty and validates missing credentials', (
     tester,
   ) async {
