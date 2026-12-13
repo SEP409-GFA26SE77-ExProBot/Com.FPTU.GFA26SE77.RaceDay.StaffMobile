@@ -110,6 +110,83 @@ void main() {
   }
 
   test(
+    'Group lookup, check-in and kit confirmation update only the selected member',
+    () async {
+      final members = [
+        {...runner, 'groupId': 'group-1', 'isProxy': false},
+        {
+          ...runner,
+          'registrationId': 'registration-2',
+          'bibNumber': '000124',
+          'fullName': 'Nguyễn Bình',
+          'groupId': 'group-1',
+          'isProxy': true,
+        },
+        {
+          ...runner,
+          'registrationId': 'registration-3',
+          'bibNumber': '',
+          'fullName': 'Chờ duyệt',
+          'status': 'pending_approval',
+          'groupId': 'group-1',
+          'isProxy': true,
+        },
+      ];
+      final requests = <http.Request>[];
+      final repo = repository((r) {
+        requests.add(r);
+        if (r.url.path.endsWith('/staff/me')) return response([assignment]);
+        if (r.url.path.endsWith('/check-ins')) {
+          expect(r.url.queryParameters['eventId'], eventId);
+          return response(
+            r.url.queryParameters['groupId'] == 'group-1'
+                ? members
+                : members.take(2).toList(),
+          );
+        }
+        if (r.url.path.endsWith('/kit')) {
+          return response({'kitCollectedAtUtc': '2026-12-13T10:00:00Z'});
+        }
+        final body = jsonDecode(r.body) as Map;
+        expect(body.containsKey('proxyName'), isFalse);
+        expect(body.containsKey('proxyIdNumber'), isFalse);
+        final member = members.firstWhere((m) => m['bibNumber'] == body['bib']);
+        if (r.url.path.endsWith('/preview')) {
+          return response({...member, 'eventId': eventId});
+        }
+        member['checkedIn'] = true;
+        member['checkedInAtUtc'] = '2026-12-13T09:59:00Z';
+        return response({...member, 'eventId': eventId});
+      });
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      await c.submit('000124', fromQr: false);
+      expect(c.preview!.isProxy, isTrue);
+      expect(c.groupMembers, hasLength(3));
+      expect(c.groupMembers.last.status, 'pending_approval');
+      expect(requests.where((r) => r.url.path.endsWith('/check-in')), isEmpty);
+      await c.verify();
+      expect(c.groupMembers[0].checkedIn, isFalse);
+      expect(c.groupMembers[1].checkedIn, isTrue);
+      expect(await c.confirmKit('registration-2'), isTrue);
+      expect(c.groupMembers[0].kitCollected, isFalse);
+      expect(c.groupMembers[1].kitCollected, isTrue);
+      expect(requests.last.url.path, endsWith('/registration-2/kit'));
+      final offlineRepo = repository((_) => throw NetworkException());
+      final cached = await offlineRepo.groupMembers(eventId, 'group-1');
+      expect(cached.offline, isTrue);
+      expect(cached.value[1].checkedIn, isTrue);
+      expect(cached.value[1].kitCollected, isTrue);
+      expect(cached.value[0].kitCollected, isFalse);
+      c.clearSelection();
+      expect(c.groupId, isNull);
+      expect(c.groupMembers, isEmpty);
+      c.dispose();
+    },
+  );
+
+  test(
     'Current and cached legacy assignment roles use the Race-staff label',
     () {
       for (final role in [
@@ -548,6 +625,113 @@ void main() {
   );
 
   test(
+    'QR preview only commits after verification and never persists CCCD',
+    () async {
+      final commits = <Json>[];
+      final repo = repository((request) {
+        if (request.url.path.endsWith('/staff/me')) {
+          return response([assignment]);
+        }
+        if (request.url.path.endsWith('/check-ins')) return response([runner]);
+        if (request.url.path.endsWith('/preview')) {
+          expect(jsonDecode(request.body)['qrPayload'], qr);
+          return response({
+            ...runner,
+            'eventId': eventId,
+            'idNumber': '079123456789',
+          });
+        }
+        commits.add(Json.from(jsonDecode(request.body) as Map));
+        return response(serverResult);
+      });
+      final controller = CheckInController(repo);
+      await controller.refresh();
+      expect(await controller.verify(), isNull);
+      await controller.select(controller.assignments.single);
+      await controller.submit(qr, fromQr: true);
+      expect(controller.preview!.idNumber, '079123456789');
+      expect(commits, isEmpty);
+      expect(controller.entries.single.checkedIn, false);
+      expect(await repo.pending(), isEmpty);
+      expect(
+        prefs.getKeys().any(
+          (key) => prefs.get(key).toString().contains('079123456789'),
+        ),
+        false,
+      );
+      controller.cancelPreview();
+      expect(await controller.verify(), isNull);
+      expect(commits, isEmpty);
+      await controller.submit(qr, fromQr: true);
+      await controller.verify();
+      expect(commits.single['qrPayload'], qr);
+      expect(controller.preview, isNull);
+      expect(controller.entries.single.checkedIn, true);
+      controller.dispose();
+    },
+  );
+
+  test('Offline preview does not queue until staff verifies', () async {
+    await seed();
+    final repo = repository((_) => throw http.ClientException('offline'));
+    final controller = CheckInController(repo);
+    await controller.refresh();
+    await controller.select(controller.assignments.single);
+    await controller.submit(qr, fromQr: true);
+    expect(controller.preview!.fromCache, true);
+    expect(controller.preview!.idNumber, isNull);
+    expect(await repo.pending(), isEmpty);
+    controller.cancelPreview();
+    expect(await repo.pending(), isEmpty);
+    await controller.submit(qr, fromQr: true);
+    await controller.verify();
+    expect((await repo.pending()).length, 1);
+    expect(controller.entries.single.checkedIn, false);
+    expect(controller.lastResult!.pendingSync, true);
+    controller.dispose();
+  });
+
+  test(
+    'Outside-window confirmation keeps preview until explicit reason submission',
+    () async {
+      var commits = 0;
+      final repo = repository((request) {
+        if (request.url.path.endsWith('/staff/me')) {
+          return response([assignment]);
+        }
+        if (request.url.path.endsWith('/check-ins')) return response([runner]);
+        if (request.url.path.endsWith('/preview')) {
+          return response({...runner, 'eventId': eventId});
+        }
+        commits++;
+        final body = jsonDecode(request.body) as Json;
+        if (body['outsideWindowReason'] == null) {
+          return response({
+            'error': 'Ngoài giờ nhận kit',
+            'code': 'KIT_OUTSIDE_WINDOW',
+          }, 400);
+        }
+        expect(body['outsideWindowReason'], 'BTC đồng ý');
+        return response(serverResult);
+      });
+      final controller = CheckInController(repo);
+      await controller.refresh();
+      await controller.select(controller.assignments.single);
+      await controller.submit(qr, fromQr: true);
+      expect(commits, 0);
+      await controller.verify();
+      expect(controller.preview, isNotNull);
+      expect(controller.entries.single.checkedIn, false);
+      expect(controller.outsideWindowInput, isNotNull);
+      await controller.submitOutsideWindow('BTC đồng ý');
+      expect(commits, 2);
+      expect(controller.preview, isNull);
+      expect(controller.entries.single.checkedIn, true);
+      controller.dispose();
+    },
+  );
+
+  test(
     'Controller suppresses concurrent submits and can be disposed during a request',
     () async {
       final completion = Completer<http.Response>();
@@ -611,6 +795,7 @@ void main() {
     });
     final controller = CheckInController(repo);
     await controller.refresh();
+    await controller.select(controller.assignments.single);
     expect(controller.entries.single.checkedIn, isTrue);
     expect(controller.entries.single.kitCollected, isFalse);
 

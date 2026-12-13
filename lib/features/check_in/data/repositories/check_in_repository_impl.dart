@@ -37,6 +37,37 @@ class CheckInRepositoryImpl implements CheckInRepository {
   }
 
   @override
+  Future<Loaded<List<CheckInEntry>>> groupMembers(
+    String eventId,
+    String groupId,
+  ) async {
+    final key = 'group_${eventId}_$groupId';
+    try {
+      final rows = await remote.entries(eventId, groupId: groupId);
+      await local.write(key, rows.map((e) => e.data).toList());
+      return Loaded(rows);
+    } on NetworkException {
+      final cached = local.read(key);
+      if (cached == null) rethrow;
+      return Loaded(cached.map(CheckInEntry.new).toList(), offline: true);
+    }
+  }
+
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async {
+    try {
+      return await remote.preview(input.toJson());
+    } on NetworkException {
+      final row = _offlineEntry(input);
+      return CheckInPreview({
+        ...row.data,
+        'eventId': input.eventId,
+        'fromCache': true,
+      });
+    }
+  }
+
+  @override
   Future<CheckInResult> checkIn(CheckInInput input) async {
     try {
       final result = await remote.checkIn(input.toJson());
@@ -58,27 +89,40 @@ class CheckInRepositoryImpl implements CheckInRepository {
     final at = data['kitCollectedAtUtc']?.toString();
     final parsed = DateTime.tryParse(at ?? '');
     if (parsed == null) throw AppException('Máy chủ không trả giờ nhận kit.');
-    final key = 'list_$eventId';
-    final rows = local.read(key);
-    if (rows != null) {
-      await local.write(
-        key,
-        rows
-            .map(
-              (row) => row['registrationId'] == registrationId
-                  ? {...row, 'kitCollectedAtUtc': at}
-                  : row,
-            )
-            .toList(),
-      );
+    final groupId =
+        local
+                .read('list_$eventId')
+                ?.where((r) => r['registrationId'] == registrationId)
+                .firstOrNull?['groupId']
+            as String?;
+    for (final key in [
+      'list_$eventId',
+      if (groupId != null) 'group_${eventId}_$groupId',
+    ]) {
+      final rows = local.read(key);
+      if (rows != null) {
+        await local.write(
+          key,
+          rows
+              .map(
+                (row) => row['registrationId'] == registrationId
+                    ? {...row, 'kitCollectedAtUtc': at}
+                    : row,
+              )
+              .toList(),
+        );
+      }
     }
     return parsed;
   }
 
   Future<void> _recordResult(CheckInResult result) async {
-    final key = 'list_${result.eventId}';
-    final rows = local.read(key);
-    if (rows != null) {
+    for (final key in [
+      'list_${result.eventId}',
+      if (result.groupId != null) 'group_${result.eventId}_${result.groupId}',
+    ]) {
+      final rows = local.read(key);
+      if (rows == null) continue;
       final next = rows
           .map(
             (row) => row['registrationId'] == result.registrationId
@@ -102,7 +146,7 @@ class CheckInRepositoryImpl implements CheckInRepository {
     );
   }
 
-  Future<CheckInResult> _queueOffline(CheckInInput input) async {
+  CheckInEntry _offlineEntry(CheckInInput input) {
     final active = (local.read('assignments') ?? []).any(
       (a) => a['eventId'] == input.eventId && a['status'] == 'active',
     );
@@ -136,6 +180,11 @@ class CheckInRepositoryImpl implements CheckInRepository {
     if (row.status != 'confirmed') {
       throw AppException('Chỉ runner đã được duyệt mới được check-in.');
     }
+    return row;
+  }
+
+  Future<CheckInResult> _queueOffline(CheckInInput input) async {
+    final row = _offlineEntry(input);
     final queue = local.pending;
     final existing = queue.where(
       (p) =>
@@ -195,7 +244,11 @@ class CheckInRepositoryImpl implements CheckInRepository {
           result = await remote.checkIn(item.request);
         } on AppException catch (e) {
           // Lượt quét lúc mất mạng không kiểm được giờ nhận kit: gửi lại kèm lý do mặc định.
-          if (e is NetworkException || e is AuthException || e.code != CheckInInput.outsideWindowCode) rethrow;
+          if (e is NetworkException ||
+              e is AuthException ||
+              e.code != CheckInInput.outsideWindowCode) {
+            rethrow;
+          }
           result = await remote.checkIn({
             ...item.request,
             'outsideWindowReason': 'Phát kit lúc mất mạng, đồng bộ sau',

@@ -12,6 +12,12 @@ class CheckInController extends ChangeNotifier {
   List<PendingCheckIn> pending = [];
   StaffAssignment? selected;
   CheckInResult? lastResult;
+  CheckInPreview? preview;
+  CheckInInput? _previewInput;
+  String? groupId, groupError;
+  List<CheckInEntry> groupMembers = [];
+  bool groupLoading = false, groupOffline = false;
+  int _groupVersion = 0;
   String? error;
   bool busy = false;
   bool offline = false;
@@ -37,20 +43,23 @@ class CheckInController extends ChangeNotifier {
     try {
       final loaded = await repository.assignments();
       if (_disposed) return;
-      assignments = loaded.value.where((a) => a.role == 'race-staff').toList();
+      assignments = loaded.value
+          .where(
+            (a) => a.role == 'race-staff' && a.status.toLowerCase() == 'active',
+          )
+          .toList();
       offline = loaded.offline;
       final selectedId = selected?.eventId;
       if (selectedId != null) {
         final matches = assignments.where((a) => a.eventId == selectedId);
         selected = matches.isEmpty ? null : matches.first;
         if (selected == null) {
+          closeGroup();
           entries = [];
           lastResult = null;
+          cancelPreview();
           error = 'Bạn không còn được phân công tại giải này.';
         }
-      } else if (assignments.isNotEmpty) {
-        selected = assignments.first;
-        lastResult = null;
       }
       if (!offline) {
         offline = !await repository.synchronize(
@@ -58,12 +67,15 @@ class CheckInController extends ChangeNotifier {
         );
       }
       if (selected != null) await _loadEntries();
+      if (selected != null && groupId != null) await loadGroup(groupId!);
     } catch (e) {
       error = e.toString();
       // Do not keep an operable event context after authorization/load failures.
       if (e is! NetworkException) {
         selected = null;
+        closeGroup();
         entries = [];
+        cancelPreview();
       }
     } finally {
       if (!_disposed) {
@@ -94,9 +106,21 @@ class CheckInController extends ChangeNotifier {
     }
   }
 
+  void clearSelection() {
+    if (busy || kitBusy != null || _disposed) return;
+    selected = null;
+    closeGroup();
+    entries = [];
+    lastResult = null;
+    error = null;
+    cancelPreview();
+  }
+
   Future<void> select(StaffAssignment assignment) async {
     if (busy || _disposed) return;
     selected = assignment;
+    closeGroup();
+    cancelPreview();
     entries = [];
     lastResult = null;
     error = null;
@@ -120,11 +144,51 @@ class CheckInController extends ChangeNotifier {
     offline = offline || loaded.offline;
   }
 
+  void closeGroup() {
+    _groupVersion++;
+    groupId = null;
+    groupMembers = [];
+    groupError = null;
+    groupLoading = false;
+    groupOffline = false;
+    notifyListeners();
+  }
+
+  Future<void> loadGroup(String id) async {
+    final eventId = selected?.eventId;
+    if (_disposed || eventId == null) return;
+    final version = ++_groupVersion;
+    if (groupId != id) groupMembers = [];
+    groupId = id;
+    groupError = null;
+    groupLoading = true;
+    notifyListeners();
+    try {
+      final loaded = await repository.groupMembers(eventId, id);
+      if (_disposed ||
+          version != _groupVersion ||
+          selected?.eventId != eventId) {
+        return;
+      }
+      groupMembers = loaded.value;
+      groupOffline = loaded.offline;
+    } catch (e) {
+      if (_disposed || version != _groupVersion) return;
+      groupError = e.toString();
+      groupMembers = [];
+    } finally {
+      if (!_disposed && version == _groupVersion) {
+        groupLoading = false;
+        notifyListeners();
+      }
+    }
+  }
+
   /// Lượt quét bị máy chủ chặn vì ngoài giờ nhận kit; màn hình hỏi lý do rồi gọi [submitOutsideWindow].
   CheckInInput? outsideWindowInput;
   String? outsideWindowMessage;
 
-  Future<CheckInResult?> submit(
+  Future<CheckInPreview?> submit(
     String value, {
     required bool fromQr,
     bool byIdNumber = false,
@@ -132,6 +196,7 @@ class CheckInController extends ChangeNotifier {
     String? proxyIdNumber,
   }) async {
     if (busy || selected == null || _disposed) return null;
+    cancelPreview();
     final eventId = selected!.eventId;
     final CheckInInput input;
     try {
@@ -148,7 +213,48 @@ class CheckInController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
+    busy = true;
+    error = null;
+    lastResult = null;
+    notifyListeners();
+    try {
+      final result = await repository.preview(input);
+      if (_disposed) return null;
+      preview = result;
+      _previewInput = input;
+      offline = result.fromCache;
+      if (result.groupId case final id?) {
+        await loadGroup(id);
+      } else {
+        closeGroup();
+      }
+      return result;
+    } catch (e) {
+      error = e.toString();
+      return null;
+    } finally {
+      busy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<CheckInResult?> verify() async {
+    final input = _previewInput;
+    if (input == null ||
+        preview == null ||
+        preview!.checkedIn ||
+        selected?.eventId != input.eventId) {
+      return null;
+    }
     return _send(input);
+  }
+
+  void cancelPreview() {
+    preview = null;
+    _previewInput = null;
+    outsideWindowInput = null;
+    outsideWindowMessage = null;
+    notifyListeners();
   }
 
   /// Gửi lại lượt quét vừa bị chặn, kèm lý do phát kit ngoài giờ.
@@ -190,6 +296,12 @@ class CheckInController extends ChangeNotifier {
               ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
               : e,
       ];
+      groupMembers = [
+        for (final e in groupMembers)
+          e.registrationId == registrationId
+              ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
+              : e,
+      ];
       final last = lastResult;
       if (last != null && last.registrationId == registrationId) {
         lastResult = CheckInResult({...last.data, 'kitCollectedAtUtc': value});
@@ -216,6 +328,7 @@ class CheckInController extends ChangeNotifier {
       final result = await repository.checkIn(input);
       if (_disposed) return null;
       lastResult = result;
+      cancelPreview();
       offline = result.fromCache;
       pending = await repository.pending();
       if (!result.pendingSync) {
@@ -232,6 +345,12 @@ class CheckInController extends ChangeNotifier {
         entries = [
           updated,
           ...entries.where((e) => e.registrationId != result.registrationId),
+        ];
+        groupMembers = [
+          for (final e in groupMembers)
+            e.registrationId == result.registrationId
+                ? CheckInEntry({...e.data, ...updated.data})
+                : e,
         ];
       }
       return result;

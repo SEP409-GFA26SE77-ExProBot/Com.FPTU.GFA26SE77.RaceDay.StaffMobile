@@ -17,6 +17,7 @@ class WorkspaceScaffold extends StatefulWidget {
   final String? selectedEventId;
   final ValueChanged<StaffAssignment>? onSelect;
   final VoidCallback? onRefresh;
+  final VoidCallback? onChooseEvent;
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
@@ -32,6 +33,7 @@ class WorkspaceScaffold extends StatefulWidget {
     this.selectedEventId,
     this.onSelect,
     this.onRefresh,
+    this.onChooseEvent,
     this.drawerNotices = const [],
   });
 
@@ -187,6 +189,13 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
       automaticallyImplyLeading: false,
+      leading: widget.onChooseEvent == null
+          ? null
+          : IconButton(
+              tooltip: 'Chọn giải',
+              onPressed: widget.onChooseEvent,
+              icon: const Icon(Icons.arrow_back),
+            ),
       centerTitle: false,
       titleSpacing: 8,
       title: Builder(

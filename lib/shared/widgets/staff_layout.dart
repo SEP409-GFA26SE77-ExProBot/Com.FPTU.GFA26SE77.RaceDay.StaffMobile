@@ -5,8 +5,14 @@ import '../../core/constants/app_colors.dart';
 class StaffContent extends StatelessWidget {
   final List<Widget> children;
   final ScrollPhysics? physics;
+  final ScrollController? controller;
 
-  const StaffContent({super.key, required this.children, this.physics});
+  const StaffContent({
+    super.key,
+    required this.children,
+    this.physics,
+    this.controller,
+  });
 
   @override
   Widget build(BuildContext context) => Align(
@@ -14,6 +20,7 @@ class StaffContent extends StatelessWidget {
     child: ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 720),
       child: ListView(
+        controller: controller,
         physics: physics,
         padding: const EdgeInsets.all(16),
         children: children,
