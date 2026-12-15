@@ -16,6 +16,7 @@ import '../../../check_in/presentation/controller/check_in_controller.dart';
 import '../../../check_in/presentation/screens/check_in_screen.dart';
 import 'staff_event_selection_screen.dart';
 import '../../data/staff_event_selection_store.dart';
+import '../../../check_in/presentation/screens/staff_athletes_screen.dart';
 
 class StaffScreen extends StatefulWidget {
   final UserEntity user;
@@ -31,6 +32,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   CheckInController? _controller;
   Timer? _timer;
   String? _startupError;
+  bool _showAthletes = false;
 
   @override
   void initState() {
@@ -183,6 +185,8 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                 ? null
                 : controller.clearSelection,
             onLogout: controller.busy ? null : _logout,
+            onOpenAthletes: () => setState(() => _showAthletes = true),
+            onOpenRunnerCheckIn: () => setState(() => _showAthletes = false),
             drawerNotices: [
               if (controller.pending.isNotEmpty)
                 StatusPanel(
@@ -206,6 +210,12 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             ],
             body: selected == null
                 ? StaffEventSelectionScreen(controller: controller)
+                : _showAthletes
+                ? StaffAthletesScreen(
+                    key: ValueKey('athletes:${selected.eventId}'),
+                    assignment: selected,
+                    controller: controller,
+                  )
                 : CheckInScreen(
                     key: ValueKey(selected.eventId),
                     controller: controller,

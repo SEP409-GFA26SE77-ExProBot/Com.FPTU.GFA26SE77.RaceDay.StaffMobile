@@ -18,6 +18,7 @@ class WorkspaceScaffold extends StatefulWidget {
   final ValueChanged<StaffAssignment>? onSelect;
   final VoidCallback? onRefresh;
   final VoidCallback? onChooseEvent;
+  final VoidCallback? onOpenAthletes, onOpenRunnerCheckIn;
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
@@ -34,6 +35,8 @@ class WorkspaceScaffold extends StatefulWidget {
     this.onSelect,
     this.onRefresh,
     this.onChooseEvent,
+    this.onOpenAthletes,
+    this.onOpenRunnerCheckIn,
     this.drawerNotices = const [],
   });
 
@@ -288,6 +291,32 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                       title: Text(_selected?.roleLabel ?? widget.title),
                       subtitle: Text(widget.accountName),
                     ),
+                    if (widget.onOpenAthletes != null) ...[
+                      ListTile(
+                        leading: const Icon(Icons.groups_outlined),
+                        title: const Text('Danh sách VĐV'),
+                        enabled: widget.selectedEventId != null,
+                        onTap: widget.selectedEventId == null
+                            ? null
+                            : () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onOpenAthletes!();
+                              },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.qr_code_scanner),
+                        title: const Text('Check-in runner'),
+                        enabled:
+                            widget.selectedEventId != null &&
+                            widget.onOpenRunnerCheckIn != null,
+                        onTap: widget.selectedEventId == null
+                            ? null
+                            : () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onOpenRunnerCheckIn?.call();
+                              },
+                      ),
+                    ],
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     ListenableBuilder(
                       listenable: _tracking,
