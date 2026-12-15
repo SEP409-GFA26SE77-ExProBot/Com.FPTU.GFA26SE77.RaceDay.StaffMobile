@@ -53,6 +53,13 @@ class CheckInEntry {
           : 'Chưa có cự ly');
 }
 
+class CheckInPreview extends CheckInEntry {
+  CheckInPreview(super.data);
+  String get eventId => data['eventId'] as String;
+  String? get idNumber => data['idNumber'] as String?;
+  bool get fromCache => data['fromCache'] == true;
+}
+
 class CheckInResult extends CheckInEntry {
   CheckInResult(super.data);
   String get eventId => data['eventId'] as String;

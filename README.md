@@ -50,7 +50,7 @@ Android đã khai báo INTERNET/CAMERA, cho phép HTTP để dùng backend phát
 ## Luồng sử dụng
 
 1. BTC thêm Race-staff vào nhân sự giải trên UserWeb, liên kết đúng tài khoản và chuyển trạng thái **Active**.
-2. Đăng nhập StaffMobile bằng tài khoản đó. App mở thẳng Check-in ở giải Staff đầu tiên được phân công. Nhấn logo RaceDay để đổi giải hoặc đăng xuất, và dùng nút làm mới để tải lại dữ liệu.
+2. Đăng nhập StaffMobile bằng tài khoản đó. App hiện trang **Giải được phân công**; chọn **Vào check-in** tại giải muốn làm việc. Dùng nút quay lại để chọn giải khác, hoặc nhấn logo RaceDay để đổi giải trong menu. Nút làm mới tải lại dữ liệu.
 3. Runner mở vé đã **confirmed** trên RunnerMobile (có BIB và QR).
 4. Nhân sự chọn **Quét QR vé runner**, cấp quyền camera và quét. Camera đóng sau một mã; app gửi payload cho backend.
 5. Xem tên runner, BIB, cự ly, thời điểm check-in. Quét lại hiển thị **Đã check-in trước đó**, giữ thời điểm máy chủ.
