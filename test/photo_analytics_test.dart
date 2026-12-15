@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:staff_mobile/core/network/api_client.dart';
@@ -18,6 +19,7 @@ const photographer = UserEntity(
 );
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   test('Opens the workspace for the signed-in account role', () {
     expect(signedInScreen(photographer), isA<PhotoAnalyticsScreen>());
     expect(
@@ -125,7 +127,7 @@ void main() {
         expect(request.url.queryParameters, {'page': '1', 'pageSize': '1'});
       }
     }
-    expect(find.text('RaceDay Marathon'), findsOneWidget);
+    expect(find.textContaining('RaceDay Marathon'), findsOneWidget);
     expect(find.text('Tổng số ảnh'), findsOneWidget);
     expect(find.text('Quét QR vé runner'), findsNothing);
     expect(find.text('14'), findsOneWidget);

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/check_in/domain/check_in_models.dart';
+import '../../features/staff/domain/staff_assignment_schedule.dart';
 import '../../features/positioning/presentation/position_tracking.dart';
 import '../../features/positioning/presentation/staff_check_in_scan_screen.dart';
 import '../../features/positioning/presentation/staff_report_screen.dart';
@@ -76,18 +76,12 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
       .where((assignment) => assignment.eventId == widget.selectedEventId)
       .firstOrNull;
 
-  static String _formatDate(String value) {
-    final date = DateTime.tryParse(value);
-    return date == null ? value : DateFormat('dd/MM/yyyy').format(date);
-  }
-
   Widget _eventHeader() {
     final selected = _selected;
-    final date = selected?.eventDate;
     return StaffHeader(
       icon: Icons.event_outlined,
       title: selected?.eventName ?? 'Chưa chọn giải',
-      subtitle: date == null ? null : _formatDate(date),
+      subtitle: selected == null ? null : staffAssignmentSchedule(selected),
     );
   }
 
@@ -239,35 +233,48 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                 StaffSection(
                   title: 'Đổi giải',
                   children: [
-                    for (final assignment in widget.assignments)
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 8,
+                    for (final phase in staffPhaseLabels.entries) ...[
+                      if (widget.assignments.any(
+                        (a) => staffAssignmentPhase(a) == phase.key,
+                      ))
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Text(
+                            phase.value,
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
                         ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+                      for (final assignment in sortStaffAssignments(
+                        widget.assignments,
+                      ).where((a) => staffAssignmentPhase(a) == phase.key))
+                        ListTile(
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          leading: Icon(
+                            assignment.eventId == widget.selectedEventId
+                                ? Icons.check_circle_outline
+                                : Icons.event_outlined,
+                          ),
+                          title: Text(assignment.eventName),
+                          subtitle: Text(staffAssignmentSchedule(assignment)),
+                          selected:
+                              assignment.eventId == widget.selectedEventId,
+                          selectedTileColor: AppColors.primaryLight,
+                          onTap: widget.onSelect == null
+                              ? null
+                              : () {
+                                  Scaffold.of(context).closeDrawer();
+                                  if (assignment.eventId !=
+                                      widget.selectedEventId) {
+                                    widget.onSelect!(assignment);
+                                  }
+                                },
                         ),
-                        leading: Icon(
-                          assignment.eventId == widget.selectedEventId
-                              ? Icons.check_circle_outline
-                              : Icons.event_outlined,
-                        ),
-                        title: Text(assignment.eventName),
-                        subtitle: assignment.eventDate == null
-                            ? null
-                            : Text(_formatDate(assignment.eventDate!)),
-                        selected: assignment.eventId == widget.selectedEventId,
-                        selectedTileColor: AppColors.primaryLight,
-                        onTap: widget.onSelect == null
-                            ? null
-                            : () {
-                                Scaffold.of(context).closeDrawer();
-                                if (assignment.eventId !=
-                                    widget.selectedEventId) {
-                                  widget.onSelect!(assignment);
-                                }
-                              },
-                      ),
+                    ],
                   ],
                 ),
               const SizedBox(height: 12),

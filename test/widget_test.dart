@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:staff_mobile/core/theme/app_theme.dart';
 import 'package:staff_mobile/features/authentication/domain/entities/user_entity.dart';
 import 'package:staff_mobile/features/authentication/presentation/screens/login_screen.dart';
@@ -162,6 +163,7 @@ class GroupRepositoryFixture extends FakeRepository {
 }
 
 void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
   for (final width in [375.0, 768.0]) {
     testWidgets(
       'Group sheet at width $width selects one runner and has no pickup proxy inputs',

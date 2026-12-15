@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/status_panel.dart';
@@ -8,6 +9,8 @@ import '../../../authentication/data/repositories/auth_repository_impl.dart';
 import '../../../authentication/domain/entities/user_entity.dart';
 import '../../../authentication/presentation/screens/login_screen.dart';
 import '../../../check_in/domain/check_in_models.dart';
+import '../../../staff/data/staff_event_selection_store.dart';
+import '../../../staff/domain/staff_assignment_schedule.dart';
 import '../../data/datasources/photo_analytics_remote_data_source.dart';
 import '../../domain/photo_analytics.dart';
 
@@ -25,17 +28,33 @@ class PhotoAnalyticsScreen extends StatefulWidget {
   State<PhotoAnalyticsScreen> createState() => _PhotoAnalyticsScreenState();
 }
 
-class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
+class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
+    with WidgetsBindingObserver {
   List<StaffAssignment> _assignments = [];
   StaffAssignment? _selected;
   PhotoAnalytics? _stats;
   bool _loading = false;
   String? _error;
+  String? _selectionNotice;
+  StaffEventSelectionStore? _selectionStore;
+  bool _selectionLoaded = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
   }
 
   Future<void> _load({StaffAssignment? selection}) async {
@@ -46,24 +65,49 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
       _stats = null;
       if (selection != null) _selected = selection;
     });
+    var assignmentsLoaded = selection != null;
     try {
+      _selectionStore ??= StaffEventSelectionStore(
+        await SharedPreferences.getInstance(),
+        widget.user.id ?? widget.user.username,
+      );
+      if (!mounted) return;
       if (selection == null) {
-        final assignments = await widget.remote.assignments();
+        final assignments = sortStaffAssignments(
+          await widget.remote.assignments(),
+        );
         if (!mounted) return;
-        final selectedId = _selected?.eventId;
+        assignmentsLoaded = true;
+        final selectedId =
+            _selected?.eventId ??
+            (!_selectionLoaded ? _selectionStore!.eventId : null);
         setState(() {
           _assignments = assignments;
-          _selected = assignments.isEmpty
-              ? null
-              : assignments.firstWhere(
-                  (assignment) => assignment.eventId == selectedId,
-                  orElse: () => assignments.first,
-                );
+          _selected = selectedId == null
+              ? (!_selectionLoaded ? assignments.firstOrNull : null)
+              : assignments.where((a) => a.eventId == selectedId).firstOrNull;
+          _selectionNotice = selectedId != null && _selected == null
+              ? 'Giải đã chọn không còn được phân công. Vui lòng chọn lại trong menu.'
+              : null;
         });
+        _selectionLoaded = true;
+        if (selectedId != null && _selected == null) {
+          await _selectionStore!.clear();
+        }
       }
       final eventId = _selected?.eventId;
-      if (eventId != null) _stats = await widget.remote.load(eventId);
+      if (eventId != null) {
+        _selectionNotice = null;
+        await _selectionStore!.save(eventId);
+        if (!mounted) return;
+        _stats = await widget.remote.load(eventId);
+      }
     } catch (error) {
+      if (!assignmentsLoaded) {
+        _selected = null;
+        _assignments = [];
+        _selectionLoaded = false;
+      }
       _error = error is AppException
           ? error.message
           : 'Không tải được thống kê ảnh.';
@@ -99,7 +143,9 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
           StaffHeader(
             icon: Icons.photo_camera_outlined,
             title: 'Thống kê ảnh',
-            subtitle: selected?.eventName,
+            subtitle: selected == null
+                ? null
+                : '${selected.eventName}\n${staffAssignmentSchedule(selected)}',
           ),
           const SizedBox(height: 12),
           if (_loading)
@@ -115,9 +161,12 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen> {
               ),
             )
           else if (selected == null)
-            const StatusPanel(
+            StatusPanel(
               message:
-                  'Chưa có phân công Photographer. Liên hệ ban tổ chức để được phân công chụp ảnh.',
+                  _selectionNotice ??
+                  (_assignments.isNotEmpty
+                      ? 'Chọn giải được phân công trong menu để xem thống kê.'
+                      : 'Chưa có phân công Photographer. Liên hệ ban tổ chức để được phân công chụp ảnh.'),
               icon: Icons.photo_camera_outlined,
             )
           else if (stats != null) ...[

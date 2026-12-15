@@ -17,6 +17,8 @@ class StaffAssignment {
   String get status => data['status'] as String? ?? '';
   String? get stationLabel => data['stationLabel'] as String?;
   String? get eventDate => data['eventDate'] as String?;
+  String? get endDate => data['endDate'] as String?;
+  String? get startTime => data['startTime'] as String?;
   String get roleLabel => switch (role) {
     'race-staff' => 'Nhân sự giải chạy',
     'photographer' => 'Nhiếp ảnh gia',

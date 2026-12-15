@@ -42,6 +42,8 @@ class PositionTracking extends ChangeNotifier {
     if (_eventId == eventId) return;
     stop();
     _cancelAlerts();
+    _broomTimer?.cancel();
+    broomArrival = null;
     _eventId = eventId;
     _connectAlerts();
   }
