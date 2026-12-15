@@ -2,6 +2,7 @@ import '../../../../core/errors/app_exceptions.dart';
 import '../../domain/check_in_input.dart';
 import '../../domain/check_in_models.dart';
 import '../../domain/check_in_repository.dart';
+import '../../domain/staff_assignment_order.dart';
 import '../datasources/check_in_local_data_source.dart';
 import '../datasources/check_in_remote_data_source.dart';
 
@@ -19,7 +20,10 @@ class CheckInRepositoryImpl implements CheckInRepository {
     } on NetworkException {
       final cached = local.read('assignments');
       if (cached == null) rethrow;
-      return Loaded(cached.map(StaffAssignment.new).toList(), offline: true);
+      return Loaded(
+        sortStaffAssignments(cached.map(StaffAssignment.new)),
+        offline: true,
+      );
     }
   }
 

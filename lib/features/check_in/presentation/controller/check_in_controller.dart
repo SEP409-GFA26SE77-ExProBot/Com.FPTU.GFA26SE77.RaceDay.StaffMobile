@@ -55,6 +55,10 @@ class CheckInController extends ChangeNotifier {
           cancelPreview();
           error = 'Bạn không còn được phân công tại giải này.';
         }
+      } else if (assignments.isNotEmpty) {
+        // Danh sách đã sắp: giải đang diễn ra hôm nay → giải sắp tới gần nhất → giải đã qua.
+        selected = assignments.first;
+        lastResult = null;
       }
       if (!offline) {
         offline = !await repository.synchronize(
