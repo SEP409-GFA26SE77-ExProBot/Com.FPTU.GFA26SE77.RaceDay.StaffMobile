@@ -20,6 +20,15 @@ class ApiEndpoints {
   static String get login => '$baseUrl/api/v1/iam/auth/login';
   static String get assignments => '$baseUrl/api/v1/event/staff/me';
   static String get checkIn => '$baseUrl/api/v1/event/check-in';
+  static String staffAthletes(String eventId) =>
+      '$baseUrl/api/v1/event/organizer/${Uri.encodeComponent(eventId)}/registrations';
+  static String staffAthleteProfile(
+    String eventId,
+    String bib,
+    String distanceId,
+  ) => Uri.parse(
+    '$baseUrl/api/v1/event/staff/events/${Uri.encodeComponent(eventId)}/emergency-contact',
+  ).replace(queryParameters: {'bibNumber': bib, 'distanceId': distanceId}).toString();
 
   /// Bước 2 sau check-in: staff xác nhận đã trao kit (giống UserWeb/admin-fe).
   static String confirmKit(String eventId, String registrationId) => Uri.parse(

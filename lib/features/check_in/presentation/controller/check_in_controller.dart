@@ -3,10 +3,14 @@ import '../../../../core/errors/app_exceptions.dart';
 import '../../domain/check_in_input.dart';
 import '../../domain/check_in_models.dart';
 import '../../domain/check_in_repository.dart';
+import '../../../staff/data/staff_event_selection_store.dart';
+import '../../../staff/domain/staff_assignment_schedule.dart';
 
 class CheckInController extends ChangeNotifier {
   final CheckInRepository repository;
-  CheckInController(this.repository);
+  final StaffEventSelectionStore? selectionStore;
+  CheckInController(this.repository, {this.selectionStore});
+  bool _selectionRestored = false;
   List<StaffAssignment> assignments = [];
   List<CheckInEntry> entries = [];
   List<PendingCheckIn> pending = [];
@@ -19,6 +23,7 @@ class CheckInController extends ChangeNotifier {
   bool groupLoading = false, groupOffline = false;
   int _groupVersion = 0;
   String? error;
+  String? selectionNotice;
   bool busy = false;
   bool offline = false;
   bool initialized = false;
@@ -36,20 +41,31 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (busy || _disposed) return;
+    if (busy || kitBusy != null || _disposed) return;
     busy = true;
     error = null;
+    selectionNotice = null;
     notifyListeners();
     try {
       final loaded = await repository.assignments();
       if (_disposed) return;
-      assignments = loaded.value
-          .where(
-            (a) => a.role == 'race-staff' && a.status.toLowerCase() == 'active',
-          )
-          .toList();
+      assignments = sortStaffAssignments(
+        loaded.value
+            .where(
+              (a) =>
+                  a.role == 'race-staff' && a.status.toLowerCase() == 'active',
+            )
+            .toList(),
+      );
       offline = loaded.offline;
-      final selectedId = selected?.eventId;
+      final savedId = selectionStore?.eventId;
+      final selectedId =
+          selected?.eventId ?? (!_selectionRestored ? savedId : null);
+      if (!offline &&
+          savedId != null &&
+          !assignments.any((a) => a.eventId == savedId)) {
+        await selectionStore!.clear();
+      }
       if (selectedId != null) {
         final matches = assignments.where((a) => a.eventId == selectedId);
         selected = matches.isEmpty ? null : matches.first;
@@ -58,9 +74,12 @@ class CheckInController extends ChangeNotifier {
           entries = [];
           lastResult = null;
           cancelPreview();
-          error = 'Bạn không còn được phân công tại giải này.';
+          selectionNotice = offline
+              ? 'Chưa có phân công đã lưu cho giải đã chọn. Kết nối mạng để kiểm tra lại.'
+              : 'Bạn không còn được phân công tại giải này. Vui lòng chọn lại.';
         }
       }
+      _selectionRestored = !offline || selected != null;
       if (!offline) {
         offline = !await repository.synchronize(
           loaded.value.map((a) => a.eventId).toSet(),
@@ -72,6 +91,7 @@ class CheckInController extends ChangeNotifier {
       error = e.toString();
       // Do not keep an operable event context after authorization/load failures.
       if (e is! NetworkException) {
+        _selectionRestored = false;
         selected = null;
         closeGroup();
         entries = [];
@@ -117,8 +137,13 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<void> select(StaffAssignment assignment) async {
-    if (busy || _disposed) return;
-    selected = assignment;
+    if (busy || kitBusy != null || _disposed) return;
+    final current = assignments
+        .where((a) => a.eventId == assignment.eventId)
+        .firstOrNull;
+    if (current == null) return;
+    selected = current;
+    selectionNotice = null;
     closeGroup();
     cancelPreview();
     entries = [];
@@ -127,6 +152,9 @@ class CheckInController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
+      await selectionStore?.save(current.eventId);
+      if (_disposed) return;
+      _selectionRestored = true;
       await _loadEntries();
       pending = await repository.pending();
     } catch (e) {

@@ -15,6 +15,8 @@ import '../../../check_in/domain/check_in_repository.dart';
 import '../../../check_in/presentation/controller/check_in_controller.dart';
 import '../../../check_in/presentation/screens/check_in_screen.dart';
 import 'staff_event_selection_screen.dart';
+import '../../data/staff_event_selection_store.dart';
+import '../../../check_in/presentation/screens/staff_athletes_screen.dart';
 
 class StaffScreen extends StatefulWidget {
   final UserEntity user;
@@ -30,6 +32,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   CheckInController? _controller;
   Timer? _timer;
   String? _startupError;
+  bool _showAthletes = false;
 
   @override
   void initState() {
@@ -40,17 +43,21 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
 
   Future<void> _initialize() async {
     try {
+      final preferences = await SharedPreferences.getInstance();
       final repository =
           widget.repository ??
           CheckInRepositoryImpl(
             remote: CheckInRemoteDataSource(),
-            local: CheckInLocalDataSource(
-              await SharedPreferences.getInstance(),
-              widget.user.id!,
-            ),
+            local: CheckInLocalDataSource(preferences, widget.user.id!),
           );
       if (!mounted) return;
-      final controller = CheckInController(repository);
+      final controller = CheckInController(
+        repository,
+        selectionStore: StaffEventSelectionStore(
+          preferences,
+          widget.user.id ?? widget.user.username,
+        ),
+      );
       setState(() => _controller = controller);
       await controller.refresh();
       if (!mounted) return;
@@ -165,8 +172,12 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             positioningToken: widget.user.token,
             assignments: controller.assignments,
             selectedEventId: selected?.eventId,
-            onRefresh: controller.busy ? null : controller.refresh,
-            onSelect: controller.busy ? null : controller.select,
+            onRefresh: controller.busy || controller.kitBusy != null
+                ? null
+                : controller.refresh,
+            onSelect: controller.busy || controller.kitBusy != null
+                ? null
+                : controller.select,
             onChooseEvent:
                 selected == null ||
                     controller.busy ||
@@ -174,6 +185,8 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                 ? null
                 : controller.clearSelection,
             onLogout: controller.busy ? null : _logout,
+            onOpenAthletes: () => setState(() => _showAthletes = true),
+            onOpenRunnerCheckIn: () => setState(() => _showAthletes = false),
             drawerNotices: [
               if (controller.pending.isNotEmpty)
                 StatusPanel(
@@ -197,6 +210,12 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             ],
             body: selected == null
                 ? StaffEventSelectionScreen(controller: controller)
+                : _showAthletes
+                ? StaffAthletesScreen(
+                    key: ValueKey('athletes:${selected.eventId}'),
+                    assignment: selected,
+                    controller: controller,
+                  )
                 : CheckInScreen(
                     key: ValueKey(selected.eventId),
                     controller: controller,
