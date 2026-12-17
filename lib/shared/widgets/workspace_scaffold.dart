@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/check_in/domain/check_in_models.dart';
-import '../../features/staff/domain/staff_assignment_schedule.dart';
+import '../../features/check_in/domain/staff_assignment_order.dart';
+import '../../features/staff/domain/staff_assignment_schedule.dart'
+    show staffAssignmentSchedule;
 import '../../features/positioning/presentation/position_tracking.dart';
 import '../../features/positioning/presentation/staff_check_in_scan_screen.dart';
 import '../../features/positioning/presentation/staff_report_screen.dart';
@@ -78,6 +80,30 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   StaffAssignment? get _selected => widget.assignments
       .where((assignment) => assignment.eventId == widget.selectedEventId)
       .firstOrNull;
+
+  /// Giải được nhóm theo Đang diễn ra → Sắp tới → Đã qua (đã sắp xếp sẵn khi tải).
+  List<({StaffAssignmentPhase phase, List<StaffAssignment> items})>
+  _phaseGroups() {
+    final today = vietnamToday();
+    final assignments = sortStaffAssignments(widget.assignments, today);
+    return [
+      for (final phase in StaffAssignmentPhase.values)
+        (
+          phase: phase,
+          items: assignments
+              .where((a) => assignmentPhase(a, today) == phase)
+              .toList(),
+        ),
+    ].where((group) => group.items.isNotEmpty).toList();
+  }
+
+  static Widget? _assignmentSubtitle(StaffAssignment assignment) {
+    final parts = [
+      staffAssignmentSchedule(assignment),
+      assignment.stationLabel?.trim() ?? '',
+    ].where((part) => part.isNotEmpty);
+    return parts.isEmpty ? null : Text(parts.join(' · '));
+  }
 
   Widget _eventHeader() {
     final selected = _selected;
@@ -236,20 +262,19 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                 StaffSection(
                   title: 'Đổi giải',
                   children: [
-                    for (final phase in staffPhaseLabels.entries) ...[
-                      if (widget.assignments.any(
-                        (a) => staffAssignmentPhase(a) == phase.key,
-                      ))
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8),
-                          child: Text(
-                            phase.value,
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                    for (final group in _phaseGroups()) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
+                        child: Text(
+                          '${group.phase.label} (${group.items.length})',
+                          style: Theme.of(context).textTheme.labelMedium
+                              ?.copyWith(
+                                color: AppColors.textSecondary,
+                                fontWeight: FontWeight.w700,
+                              ),
                         ),
-                      for (final assignment in sortStaffAssignments(
-                        widget.assignments,
-                      ).where((a) => staffAssignmentPhase(a) == phase.key))
+                      ),
+                      for (final assignment in group.items)
                         ListTile(
                           contentPadding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -263,7 +288,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                                 : Icons.event_outlined,
                           ),
                           title: Text(assignment.eventName),
-                          subtitle: Text(staffAssignmentSchedule(assignment)),
+                          subtitle: _assignmentSubtitle(assignment),
                           selected:
                               assignment.eventId == widget.selectedEventId,
                           selectedTileColor: AppColors.primaryLight,

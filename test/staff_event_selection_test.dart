@@ -11,6 +11,8 @@ import 'package:staff_mobile/features/authentication/domain/entities/user_entity
 import 'package:staff_mobile/features/check_in/domain/check_in_input.dart';
 import 'package:staff_mobile/features/check_in/domain/check_in_models.dart';
 import 'package:staff_mobile/features/check_in/domain/check_in_repository.dart';
+import 'package:staff_mobile/features/check_in/domain/staff_assignment_order.dart'
+    show vietnamToday;
 import 'package:staff_mobile/features/check_in/presentation/controller/check_in_controller.dart';
 import 'package:staff_mobile/features/photographer/data/datasources/photo_analytics_remote_data_source.dart';
 import 'package:staff_mobile/features/photographer/presentation/screens/photo_analytics_screen.dart';
@@ -32,8 +34,10 @@ StaffAssignment assignment(
   'role': role,
   'status': status,
   'phase': phase,
-  'eventDate': '2027-01-01',
-  'endDate': '2027-01-03',
+  'eventDate': phase == 'ongoing'
+      ? vietnamToday().toIso8601String().split('T').first
+      : '2027-01-01',
+  'endDate': phase == 'ongoing' ? null : '2027-01-03',
   'startTime': '06:30:00',
 });
 
@@ -103,7 +107,7 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
-    'server phase is authoritative and date fallback uses Vietnam day boundaries and multi-day events',
+    'server past phase is authoritative and dates use Vietnam day boundaries and multi-day events',
     () {
       final now = DateTime.parse('2026-12-14T18:00:00Z'); // 15/12 in Vietnam.
       StaffAssignment dated(String start, String end) =>
@@ -127,6 +131,26 @@ void main() {
       expect(
         staffAssignmentPhase(dated('2026-12-16', '2026-12-16'), now: now),
         'upcoming',
+      );
+      expect(
+        staffAssignmentPhase(
+          StaffAssignment({
+            ...dated('2026-12-15', '2026-12-16').data,
+            'phase': 'upcoming',
+          }),
+          now: now,
+        ),
+        'ongoing',
+      );
+      expect(
+        staffAssignmentPhase(
+          StaffAssignment({
+            ...dated('2026-12-14', '2026-12-14').data,
+            'phase': 'ongoing',
+          }),
+          now: now,
+        ),
+        'past',
       );
       expect(
         staffAssignmentSchedule(assignment('A')),

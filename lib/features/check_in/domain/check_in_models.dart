@@ -19,6 +19,9 @@ class StaffAssignment {
   String? get eventDate => data['eventDate'] as String?;
   String? get endDate => data['endDate'] as String?;
   String? get startTime => data['startTime'] as String?;
+
+  /// `ongoing` / `upcoming` / `past` do server tính theo giờ Việt Nam.
+  String? get phase => data['phase'] as String?;
   String get roleLabel => switch (role) {
     'race-staff' => 'Nhân sự giải chạy',
     'photographer' => 'Nhiếp ảnh gia',
