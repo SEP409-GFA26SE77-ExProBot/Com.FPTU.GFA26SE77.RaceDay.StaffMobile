@@ -4,6 +4,7 @@ import '../../../../core/network/api_client.dart';
 import '../../../authentication/data/datasources/auth_local_data_source.dart';
 import '../../../staff/data/datasources/staff_assignments_remote_data_source.dart';
 import '../../domain/check_in_models.dart';
+import '../../domain/staff_athlete.dart';
 
 class CheckInRemoteDataSource {
   final ApiClient client;
@@ -27,9 +28,47 @@ class CheckInRemoteDataSource {
   Future<List<StaffAssignment>> assignments() async =>
       StaffAssignmentsRemoteDataSource(client).load(await _token());
 
-  Future<List<CheckInEntry>> entries(String eventId) async {
+  Future<List<StaffAthlete>> athletes(String eventId) async {
     final data = await client.get(
-      ApiEndpoints.checkIns(eventId),
+      ApiEndpoints.staffAthletes(eventId),
+      token: await _token(),
+    );
+    return (data as List)
+        .map((r) => StaffAthlete(Json.from(r as Map)))
+        .toList();
+  }
+
+  Future<Json> athleteProfile(String eventId, StaffAthlete athlete) async {
+    if (!athlete.canLookup) {
+      throw AppException(
+        'VĐV cần có BIB và được xác nhận hoặc hoàn thành giải để tra cứu.',
+      );
+    }
+    final data = Json.from(
+      await client.get(
+            ApiEndpoints.staffAthleteProfile(
+              eventId,
+              athlete.bib.trim(),
+              athlete.distanceId,
+            ),
+            token: await _token(),
+          )
+          as Map,
+    );
+    if (data['registrationId'] != athlete.id ||
+        data['eventId'] != eventId ||
+        data['distanceId'] != athlete.distanceId ||
+        data['bibNumber'] != athlete.bib.trim()) {
+      throw AppException(
+        'Hồ sơ không khớp với đăng ký. Vui lòng làm mới danh sách.',
+      );
+    }
+    return data;
+  }
+
+  Future<List<CheckInEntry>> entries(String eventId, {String? groupId}) async {
+    final data = await client.get(
+      ApiEndpoints.checkIns(eventId, groupId: groupId),
       token: await _token(),
     );
     return (data as List)

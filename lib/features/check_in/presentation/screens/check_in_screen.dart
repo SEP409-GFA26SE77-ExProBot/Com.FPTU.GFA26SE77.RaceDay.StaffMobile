@@ -22,9 +22,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   EntryFilter _filter = EntryFilter.all;
   bool _scanning = false;
   bool _byIdNumber = false;
-  bool _proxy = false;
-  final _proxyName = TextEditingController();
-  final _proxyId = TextEditingController();
+  final _scroll = ScrollController();
+  final _previewKey = GlobalKey();
   final _reason = TextEditingController();
   CheckInController get c => widget.controller;
 
@@ -32,8 +31,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   void dispose() {
     _bib.dispose();
     _search.dispose();
-    _proxyName.dispose();
-    _proxyId.dispose();
+    _scroll.dispose();
     _reason.dispose();
     super.dispose();
   }
@@ -54,48 +52,85 @@ class _CheckInScreenState extends State<CheckInScreen> {
     }
     if (!mounted) return;
     if (raw != null && c.selected?.eventId == assignment.eventId) {
-      await c.submit(
-        raw,
-        fromQr: true,
-        proxyName: _proxy ? _proxyName.text : null,
-        proxyIdNumber: _proxy ? _proxyId.text : null,
-      );
+      await c.submit(raw, fromQr: true);
     }
     if (mounted) setState(() => _scanning = false);
   }
 
   Future<void> _manual() async {
     FocusScope.of(context).unfocus();
-    await c.submit(
-      _bib.text,
-      fromQr: false,
-      byIdNumber: _byIdNumber,
-      proxyName: _proxy ? _proxyName.text : null,
-      proxyIdNumber: _proxy ? _proxyId.text : null,
-    );
+    await c.submit(_bib.text, fromQr: false, byIdNumber: _byIdNumber);
   }
 
   Future<void> _verify() async {
     final result = await c.verify();
     if (mounted && result != null) {
       _bib.clear();
-      _clearProxy();
+      _reason.clear();
     }
   }
 
-  void _clearProxy() => setState(() {
-    _proxy = false;
-    _proxyName.clear();
-    _proxyId.clear();
+  void _reveal(GlobalKey key) =>
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && key.currentContext != null) {
+          Scrollable.ensureVisible(
+            key.currentContext!,
+            alignment: 0.05,
+            duration: const Duration(milliseconds: 250),
+          );
+        }
+      });
+
+  Future<void> _showGroup(String id) async {
+    await c.loadGroup(id);
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetContext) => SizedBox(
+        height: MediaQuery.sizeOf(sheetContext).height * 0.85,
+        child: ListenableBuilder(
+          listenable: c,
+          builder: (_, _) => SingleChildScrollView(
+            padding: const EdgeInsets.all(12),
+            child: _groupPanel(
+              {
+                for (final p in c.pending.where(
+                  (p) => p.eventId == c.selected?.eventId,
+                ))
+                  p.registrationId: p,
+              },
+              onClose: () => Navigator.pop(sheetContext),
+              onLookup: (row) {
+                Navigator.pop(sheetContext);
+                _lookupMember(row);
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _lookupMember(CheckInEntry row) async {
+    setState(() {
+      _byIdNumber = false;
+      _bib.text = row.bibNumber;
+    });
     _reason.clear();
-  });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    await c.submit(row.bibNumber, fromQr: false);
+    if (mounted && c.preview != null) _reveal(_previewKey);
+  }
 
   Future<void> _submitOutsideWindow() async {
     FocusScope.of(context).unfocus();
     final result = await c.submitOutsideWindow(_reason.text);
     if (mounted && result != null) {
       _bib.clear();
-      _clearProxy();
+      _reason.clear();
     }
   }
 
@@ -169,6 +204,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       return RefreshIndicator(
         onRefresh: c.refresh,
         child: StaffContent(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           children: [
             StaffHeader(
@@ -294,44 +330,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     ),
                   ],
                 ),
-                CheckboxListTile(
-                  value: _proxy,
-                  onChanged: enabled
-                      ? (value) => setState(() => _proxy = value ?? false)
-                      : null,
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  title: const Text('Người khác nhận hộ'),
-                  subtitle: const Text(
-                    'Cần nhập họ tên, CCCD và có kết nối mạng.',
-                  ),
-                ),
                 if (c.lastResult case final result?) ...[
                   const SizedBox(height: 8),
                   _result(result),
                 ],
                 if (c.preview case final preview?) ...[
                   const SizedBox(height: 8),
-                  _preview(preview),
-                ],
-                if (_proxy) ...[
-                  TextField(
-                    controller: _proxyName,
-                    enabled: enabled,
-                    maxLength: 150,
-                    decoration: const InputDecoration(
-                      labelText: 'Họ tên người nhận hộ',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: _proxyId,
-                    enabled: enabled,
-                    maxLength: 40,
-                    decoration: const InputDecoration(
-                      labelText: 'Số CCCD người nhận hộ',
-                    ),
-                  ),
+                  Container(key: _previewKey, child: _preview(preview)),
                 ],
               ],
             ),
@@ -462,6 +467,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
           fontWeight: FontWeight.w800,
         ),
       ),
+      const SizedBox(height: 8),
+      _ticketType(preview),
       for (final detail in [
         (Icons.badge_outlined, 'BIB: ${preview.bibNumber}'),
         (
@@ -519,6 +526,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         color: const Color(0xFF166534),
       );
     }
+    if (row.status != 'confirmed') return Text(row.registrationStatusLabel);
     final busy = c.kitBusy == row.registrationId;
     return SizedBox(
       width: double.infinity,
@@ -541,6 +549,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Widget _result(CheckInResult result) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _ticketType(result),
       _resultPanel(result),
       if (!result.pendingSync && !result.kitCollected)
         const Padding(
@@ -581,7 +590,89 @@ class _CheckInScreenState extends State<CheckInScreen> {
         '${result.outsideWindow ? '\nNgoài giờ nhận kit${result.outsideWindowReason != null ? ': ${result.outsideWindowReason}' : ''}' : ''}',
   );
 
-  Widget _entry(CheckInEntry row, PendingCheckIn? pending) {
+  Widget _ticketType(CheckInEntry row) => Wrap(
+    spacing: 8,
+    runSpacing: 6,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      StaffTag(
+        row.ticketLabel,
+        color: row.groupId == null
+            ? AppColors.textMuted
+            : AppColors.primaryDark,
+      ),
+      if (row.groupId case final id?)
+        TextButton.icon(
+          onPressed: c.busy || c.groupLoading || c.kitBusy != null
+              ? null
+              : () => _showGroup(id),
+          icon: const Icon(Icons.groups_outlined, size: 18),
+          label: const Text('Xem thành viên'),
+        ),
+    ],
+  );
+
+  Widget _groupPanel(
+    Map<String, PendingCheckIn> pending, {
+    required VoidCallback onClose,
+    required ValueChanged<CheckInEntry> onLookup,
+  }) => StaffSection(
+    title: 'Thành viên trong nhóm',
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${c.groupMembers.length} thành viên · ${c.groupMembers.where((m) => m.checkedIn).length} đã check-in · ${c.groupMembers.where((m) => m.kitCollected).length} đã nhận kit',
+              style: const TextStyle(color: AppColors.textMuted),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Đóng danh sách nhóm',
+            onPressed: c.groupLoading ? null : onClose,
+            icon: const Icon(Icons.close),
+          ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        'Đối chiếu và xác nhận riêng từng người. Chọn người tiếp theo để tiếp tục xử lý.',
+      ),
+      if (c.groupLoading) const LinearProgressIndicator(),
+      if (c.groupOffline)
+        const StatusPanel(
+          message:
+              'Danh sách nhóm đã lưu trên máy. Trạng thái có thể chưa được cập nhật.',
+          icon: Icons.wifi_off,
+        ),
+      if (c.groupError != null) ...[
+        StatusPanel(
+          message: c.groupError!,
+          color: AppColors.error,
+          icon: Icons.error_outline,
+        ),
+        TextButton(
+          onPressed: c.groupLoading ? null : () => c.loadGroup(c.groupId!),
+          child: const Text('Tải lại thành viên'),
+        ),
+      ] else if (!c.groupLoading && c.groupMembers.isEmpty)
+        const Text('Không có thành viên trong nhóm tại giải này.'),
+      for (final member in c.groupMembers)
+        _entry(
+          member,
+          pending[member.registrationId],
+          inGroup: true,
+          onLookup: onLookup,
+        ),
+    ],
+  );
+
+  Widget _entry(
+    CheckInEntry row,
+    PendingCheckIn? pending, {
+    bool inGroup = false,
+    ValueChanged<CheckInEntry>? onLookup,
+  }) {
     final color = pending?.error != null
         ? AppColors.error
         : row.checkedIn
@@ -604,7 +695,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'BIB ${row.bibNumber}',
+              row.bibNumber.isEmpty ? 'Chưa cấp BIB' : 'BIB ${row.bibNumber}',
               style: const TextStyle(
                 color: AppColors.primaryDark,
                 fontWeight: FontWeight.w800,
@@ -615,13 +706,35 @@ class _CheckInScreenState extends State<CheckInScreen> {
               row.fullName,
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
             ),
+            if (!inGroup)
+              _ticketType(row)
+            else
+              StaffTag(
+                row.isProxy ? 'Đăng ký hộ' : 'Chính chủ',
+                color: AppColors.primaryDark,
+              ),
             const SizedBox(height: 4),
             Text(
               row.distanceLabel,
               style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 10),
-            StaffTag(label, color: color),
+            StaffTag(
+              row.status == 'confirmed' ? label : row.registrationStatusLabel,
+              color: color,
+            ),
+            if (inGroup &&
+                row.status == 'confirmed' &&
+                !row.checkedIn &&
+                pending == null)
+              OutlinedButton.icon(
+                key: Key('group-check-in-${row.registrationId}'),
+                onPressed: c.busy || c.kitBusy != null
+                    ? null
+                    : () => onLookup?.call(row),
+                icon: const Icon(Icons.person_search_outlined),
+                label: const Text('Kiểm tra người này'),
+              ),
             if (row.checkedInAt != null)
               Text(
                 _time(row.checkedInAt),

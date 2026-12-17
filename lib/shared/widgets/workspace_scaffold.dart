@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/check_in/domain/check_in_models.dart';
 import '../../features/check_in/domain/staff_assignment_order.dart';
+import '../../features/staff/domain/staff_assignment_schedule.dart'
+    show staffAssignmentSchedule;
 import '../../features/positioning/presentation/position_tracking.dart';
 import '../../features/positioning/presentation/staff_check_in_scan_screen.dart';
 import '../../features/positioning/presentation/staff_report_screen.dart';
@@ -19,6 +20,7 @@ class WorkspaceScaffold extends StatefulWidget {
   final ValueChanged<StaffAssignment>? onSelect;
   final VoidCallback? onRefresh;
   final VoidCallback? onChooseEvent;
+  final VoidCallback? onOpenAthletes, onOpenRunnerCheckIn;
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
@@ -35,6 +37,8 @@ class WorkspaceScaffold extends StatefulWidget {
     this.onSelect,
     this.onRefresh,
     this.onChooseEvent,
+    this.onOpenAthletes,
+    this.onOpenRunnerCheckIn,
     this.drawerNotices = const [],
   });
 
@@ -77,20 +81,16 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
       .where((assignment) => assignment.eventId == widget.selectedEventId)
       .firstOrNull;
 
-  static String _formatDate(String value) {
-    final date = DateTime.tryParse(value);
-    return date == null ? value : DateFormat('dd/MM/yyyy').format(date);
-  }
-
   /// Giải được nhóm theo Đang diễn ra → Sắp tới → Đã qua (đã sắp xếp sẵn khi tải).
   List<({StaffAssignmentPhase phase, List<StaffAssignment> items})>
   _phaseGroups() {
     final today = vietnamToday();
+    final assignments = sortStaffAssignments(widget.assignments, today);
     return [
       for (final phase in StaffAssignmentPhase.values)
         (
           phase: phase,
-          items: widget.assignments
+          items: assignments
               .where((a) => assignmentPhase(a, today) == phase)
               .toList(),
         ),
@@ -99,7 +99,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
 
   static Widget? _assignmentSubtitle(StaffAssignment assignment) {
     final parts = [
-      staffEventDateLabel(assignment),
+      staffAssignmentSchedule(assignment),
       assignment.stationLabel?.trim() ?? '',
     ].where((part) => part.isNotEmpty);
     return parts.isEmpty ? null : Text(parts.join(' · '));
@@ -107,11 +107,10 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
 
   Widget _eventHeader() {
     final selected = _selected;
-    final date = selected?.eventDate;
     return StaffHeader(
       icon: Icons.event_outlined,
       title: selected?.eventName ?? 'Chưa chọn giải',
-      subtitle: date == null ? null : _formatDate(date),
+      subtitle: selected == null ? null : staffAssignmentSchedule(selected),
     );
   }
 
@@ -317,6 +316,32 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                       title: Text(_selected?.roleLabel ?? widget.title),
                       subtitle: Text(widget.accountName),
                     ),
+                    if (widget.onOpenAthletes != null) ...[
+                      ListTile(
+                        leading: const Icon(Icons.groups_outlined),
+                        title: const Text('Danh sách VĐV'),
+                        enabled: widget.selectedEventId != null,
+                        onTap: widget.selectedEventId == null
+                            ? null
+                            : () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onOpenAthletes!();
+                              },
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.qr_code_scanner),
+                        title: const Text('Check-in runner'),
+                        enabled:
+                            widget.selectedEventId != null &&
+                            widget.onOpenRunnerCheckIn != null,
+                        onTap: widget.selectedEventId == null
+                            ? null
+                            : () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onOpenRunnerCheckIn?.call();
+                              },
+                      ),
+                    ],
                     const Divider(height: 1, indent: 16, endIndent: 16),
                     ListenableBuilder(
                       listenable: _tracking,

@@ -3,10 +3,14 @@ import '../../../../core/errors/app_exceptions.dart';
 import '../../domain/check_in_input.dart';
 import '../../domain/check_in_models.dart';
 import '../../domain/check_in_repository.dart';
+import '../../../staff/data/staff_event_selection_store.dart';
+import '../../../staff/domain/staff_assignment_schedule.dart';
 
 class CheckInController extends ChangeNotifier {
   final CheckInRepository repository;
-  CheckInController(this.repository);
+  final StaffEventSelectionStore? selectionStore;
+  CheckInController(this.repository, {this.selectionStore});
+  bool _selectionRestored = false;
   List<StaffAssignment> assignments = [];
   List<CheckInEntry> entries = [];
   List<PendingCheckIn> pending = [];
@@ -14,7 +18,12 @@ class CheckInController extends ChangeNotifier {
   CheckInResult? lastResult;
   CheckInPreview? preview;
   CheckInInput? _previewInput;
+  String? groupId, groupError;
+  List<CheckInEntry> groupMembers = [];
+  bool groupLoading = false, groupOffline = false;
+  int _groupVersion = 0;
   String? error;
+  String? selectionNotice;
   bool busy = false;
   bool offline = false;
   bool initialized = false;
@@ -32,45 +41,59 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (busy || _disposed) return;
+    if (busy || kitBusy != null || _disposed) return;
     busy = true;
     error = null;
+    selectionNotice = null;
     notifyListeners();
     try {
       final loaded = await repository.assignments();
       if (_disposed) return;
-      assignments = loaded.value
-          .where(
-            (a) => a.role == 'race-staff' && a.status.toLowerCase() == 'active',
-          )
-          .toList();
+      assignments = sortStaffAssignments(
+        loaded.value
+            .where(
+              (a) =>
+                  a.role == 'race-staff' && a.status.toLowerCase() == 'active',
+            )
+            .toList(),
+      );
       offline = loaded.offline;
-      final selectedId = selected?.eventId;
+      final savedId = selectionStore?.eventId;
+      final selectedId =
+          selected?.eventId ?? (!_selectionRestored ? savedId : null);
+      if (!offline &&
+          savedId != null &&
+          !assignments.any((a) => a.eventId == savedId)) {
+        await selectionStore!.clear();
+      }
       if (selectedId != null) {
         final matches = assignments.where((a) => a.eventId == selectedId);
         selected = matches.isEmpty ? null : matches.first;
         if (selected == null) {
+          closeGroup();
           entries = [];
           lastResult = null;
           cancelPreview();
-          error = 'Bạn không còn được phân công tại giải này.';
+          selectionNotice = offline
+              ? 'Chưa có phân công đã lưu cho giải đã chọn. Kết nối mạng để kiểm tra lại.'
+              : 'Bạn không còn được phân công tại giải này. Vui lòng chọn lại.';
         }
-      } else if (assignments.isNotEmpty) {
-        // Danh sách đã sắp: giải đang diễn ra hôm nay → giải sắp tới gần nhất → giải đã qua.
-        selected = assignments.first;
-        lastResult = null;
       }
+      _selectionRestored = !offline || selected != null;
       if (!offline) {
         offline = !await repository.synchronize(
           loaded.value.map((a) => a.eventId).toSet(),
         );
       }
       if (selected != null) await _loadEntries();
+      if (selected != null && groupId != null) await loadGroup(groupId!);
     } catch (e) {
       error = e.toString();
       // Do not keep an operable event context after authorization/load failures.
       if (e is! NetworkException) {
+        _selectionRestored = false;
         selected = null;
+        closeGroup();
         entries = [];
         cancelPreview();
       }
@@ -106,6 +129,7 @@ class CheckInController extends ChangeNotifier {
   void clearSelection() {
     if (busy || kitBusy != null || _disposed) return;
     selected = null;
+    closeGroup();
     entries = [];
     lastResult = null;
     error = null;
@@ -113,8 +137,14 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<void> select(StaffAssignment assignment) async {
-    if (busy || _disposed) return;
-    selected = assignment;
+    if (busy || kitBusy != null || _disposed) return;
+    final current = assignments
+        .where((a) => a.eventId == assignment.eventId)
+        .firstOrNull;
+    if (current == null) return;
+    selected = current;
+    selectionNotice = null;
+    closeGroup();
     cancelPreview();
     entries = [];
     lastResult = null;
@@ -122,6 +152,9 @@ class CheckInController extends ChangeNotifier {
     busy = true;
     notifyListeners();
     try {
+      await selectionStore?.save(current.eventId);
+      if (_disposed) return;
+      _selectionRestored = true;
       await _loadEntries();
       pending = await repository.pending();
     } catch (e) {
@@ -137,6 +170,46 @@ class CheckInController extends ChangeNotifier {
     if (_disposed) return;
     entries = loaded.value;
     offline = offline || loaded.offline;
+  }
+
+  void closeGroup() {
+    _groupVersion++;
+    groupId = null;
+    groupMembers = [];
+    groupError = null;
+    groupLoading = false;
+    groupOffline = false;
+    notifyListeners();
+  }
+
+  Future<void> loadGroup(String id) async {
+    final eventId = selected?.eventId;
+    if (_disposed || eventId == null) return;
+    final version = ++_groupVersion;
+    if (groupId != id) groupMembers = [];
+    groupId = id;
+    groupError = null;
+    groupLoading = true;
+    notifyListeners();
+    try {
+      final loaded = await repository.groupMembers(eventId, id);
+      if (_disposed ||
+          version != _groupVersion ||
+          selected?.eventId != eventId) {
+        return;
+      }
+      groupMembers = loaded.value;
+      groupOffline = loaded.offline;
+    } catch (e) {
+      if (_disposed || version != _groupVersion) return;
+      groupError = e.toString();
+      groupMembers = [];
+    } finally {
+      if (!_disposed && version == _groupVersion) {
+        groupLoading = false;
+        notifyListeners();
+      }
+    }
   }
 
   /// Lượt quét bị máy chủ chặn vì ngoài giờ nhận kit; màn hình hỏi lý do rồi gọi [submitOutsideWindow].
@@ -178,6 +251,11 @@ class CheckInController extends ChangeNotifier {
       preview = result;
       _previewInput = input;
       offline = result.fromCache;
+      if (result.groupId case final id?) {
+        await loadGroup(id);
+      } else {
+        closeGroup();
+      }
       return result;
     } catch (e) {
       error = e.toString();
@@ -246,6 +324,12 @@ class CheckInController extends ChangeNotifier {
               ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
               : e,
       ];
+      groupMembers = [
+        for (final e in groupMembers)
+          e.registrationId == registrationId
+              ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
+              : e,
+      ];
       final last = lastResult;
       if (last != null && last.registrationId == registrationId) {
         lastResult = CheckInResult({...last.data, 'kitCollectedAtUtc': value});
@@ -289,6 +373,12 @@ class CheckInController extends ChangeNotifier {
         entries = [
           updated,
           ...entries.where((e) => e.registrationId != result.registrationId),
+        ];
+        groupMembers = [
+          for (final e in groupMembers)
+            e.registrationId == result.registrationId
+                ? CheckInEntry({...e.data, ...updated.data})
+                : e,
         ];
       }
       return result;
