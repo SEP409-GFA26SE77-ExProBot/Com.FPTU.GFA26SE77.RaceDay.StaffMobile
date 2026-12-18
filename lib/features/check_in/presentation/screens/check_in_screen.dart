@@ -443,6 +443,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
     ),
   );
 
+  Future<void> _confirmKit(CheckInEntry row) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _KitConfirmationDialog(),
+    );
+    if (!mounted || reason == null) return;
+    await c.confirmKit(row.registrationId, outsideWindowReason: reason);
+  }
+
   Widget _preview(CheckInPreview preview) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -498,11 +507,23 @@ class _CheckInScreenState extends State<CheckInScreen> {
           ),
         ),
       const SizedBox(height: 16),
-      if (!preview.checkedIn && c.outsideWindowInput == null)
+      if (preview.requiresTicketClaim && !preview.canConfirmPresence)
+        const StatusPanel(
+          message: 'VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.',
+          icon: Icons.info_outline,
+        ),
+      if (preview.requiresTicketClaim) _kitAction(preview, pendingSync: false),
+      if (!preview.checkedIn &&
+          preview.canConfirmPresence &&
+          c.outsideWindowInput == null)
         FilledButton.icon(
           onPressed: c.busy ? null : _verify,
           icon: const Icon(Icons.verified_outlined),
-          label: const Text('Verify check-in'),
+          label: Text(
+            preview.requiresTicketClaim
+                ? 'Xác nhận VĐV có mặt'
+                : 'Verify check-in',
+          ),
         ),
       TextButton(
         onPressed: c.busy ? null : c.cancelPreview,
@@ -511,7 +532,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     ],
   );
 
-  /// Bước 2 sau check-in, giống web: nút «Xác nhận đã nhận kit» hoặc mốc đã nhận.
+  /// Vé mới nhận kit độc lập với có mặt; giữ bước nhận kit cũ cho vé legacy.
   Widget _kitAction(CheckInEntry row, {required bool pendingSync}) {
     if (pendingSync) {
       return const Text(
@@ -519,7 +540,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
         style: TextStyle(fontSize: 12, color: AppColors.primaryDark),
       );
     }
-    if (!row.checkedIn) return const SizedBox.shrink();
+    if (!row.requiresTicketClaim && !row.checkedIn) {
+      return const SizedBox.shrink();
+    }
     if (row.kitCollected) {
       return StaffTag(
         'Đã nhận kit · ${_time(row.kitCollectedAt)}',
@@ -533,7 +556,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
       child: OutlinedButton.icon(
         onPressed: c.kitBusy != null || c.busy
             ? null
-            : () => c.confirmKit(row.registrationId),
+            : () => row.requiresTicketClaim
+                  ? _confirmKit(row)
+                  : c.confirmKit(row.registrationId),
         icon: busy
             ? const SizedBox(
                 width: 16,
@@ -541,7 +566,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.inventory_2_outlined),
-        label: const Text('Xác nhận đã nhận kit'),
+        label: Text(
+          row.requiresTicketClaim ? 'Phát kit cho VĐV' : 'Xác nhận đã nhận kit',
+        ),
       ),
     );
   }
@@ -585,7 +612,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     message:
         'BIB ${result.bibNumber} · ${result.fullName}\n'
         '${result.distanceLabel}\n${_time(result.checkedInAt)}'
-        '${!result.pendingSync ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
+        '${!result.pendingSync && !result.requiresTicketClaim ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
         '${result.proxyName != null ? '\nNhận hộ: ${result.proxyName}${result.proxyIdNumberLast4 != null ? ' (CCCD …${result.proxyIdNumberLast4})' : ''}' : ''}'
         '${result.outsideWindow ? '\nNgoài giờ nhận kit${result.outsideWindowReason != null ? ': ${result.outsideWindowReason}' : ''}' : ''}',
   );
@@ -679,7 +706,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         ? const Color(0xFF166534)
         : pending != null
         ? AppColors.primaryDark
-        : AppColors.textMuted;
+        : AppColors.primaryDark;
     final label = pending?.error != null
         ? 'Đồng bộ bị từ chối'
         : row.checkedIn
@@ -761,4 +788,53 @@ class _CheckInScreenState extends State<CheckInScreen> {
       ),
     );
   }
+}
+
+class _KitConfirmationDialog extends StatefulWidget {
+  const _KitConfirmationDialog();
+  @override
+  State<_KitConfirmationDialog> createState() => _KitConfirmationDialogState();
+}
+
+class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
+  final reason = TextEditingController();
+
+  @override
+  void dispose() {
+    reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Xác nhận phát kit'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: reason,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Lý do phát ngoài giờ (nếu có)',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, reason.text.trim()),
+        child: const Text('Xác nhận phát kit'),
+      ),
+    ],
+  );
 }

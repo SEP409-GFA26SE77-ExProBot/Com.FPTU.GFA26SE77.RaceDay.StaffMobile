@@ -95,7 +95,11 @@ class FakeRepository implements CheckInRepository {
   }
 
   @override
-  Future<DateTime> confirmKit(String eventId, String registrationId) async {
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
     kitConfirmCalls++;
     return DateTime.parse('2026-10-22T02:31:00Z');
   }
@@ -159,6 +163,25 @@ class GroupRepositoryFixture extends FakeRepository {
       'eventId': input.eventId,
       'checkedInAtUtc': '2026-12-13T10:00:00Z',
     });
+  }
+}
+
+class ClaimRepositoryFixture extends FakeRepository {
+  Json? handover;
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
+    ...(await super.preview(input)).data,
+    'requiresTicketClaim': true,
+    'canConfirmPresence': false,
+  });
+  @override
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
+    this.handover = handover;
+    return super.confirmKit(eventId, registrationId, handover: handover);
   }
 }
 
@@ -413,6 +436,55 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+    },
+  );
+  testWidgets(
+    'Direct kit pickup on a narrow phone has no proxy option and does not check in',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final repo = ClaimRepositoryFixture();
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      await c.submit('000123', fromQr: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(body: CheckInScreen(controller: c)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận VĐV có mặt'), findsNothing);
+      final button = find.text('Phát kit cho VĐV').first;
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Người khác nhận kit hộ'), findsNothing);
+      expect(find.text('Họ tên người nhận hộ'), findsNothing);
+      expect(find.text('CCCD / hộ chiếu người nhận hộ'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(
+        find.text(
+          'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
+        ),
+        findsOneWidget,
+      );
+      final confirm = find.widgetWithText(FilledButton, 'Xác nhận phát kit');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(repo.handover, isEmpty);
+      expect(repo.kitConfirmCalls, 1);
+      expect(repo.checkInCalls, 0);
+      expect(c.preview!.checkedIn, isFalse);
+      expect(c.preview!.kitCollected, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
     },
   );
 }

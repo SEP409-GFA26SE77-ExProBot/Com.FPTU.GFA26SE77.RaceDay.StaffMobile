@@ -98,8 +98,11 @@ class _Repository implements CheckInRepository {
   Future<CheckInResult> checkIn(CheckInInput input) async =>
       throw UnimplementedError();
   @override
-  Future<DateTime> confirmKit(String eventId, String registrationId) async =>
-      kitGate == null ? DateTime.utc(2026) : kitGate!.future;
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async => kitGate == null ? DateTime.utc(2026) : kitGate!.future;
 }
 
 void main() {

@@ -220,21 +220,17 @@ class CheckInController extends ChangeNotifier {
     String value, {
     required bool fromQr,
     bool byIdNumber = false,
-    String? proxyName,
-    String? proxyIdNumber,
   }) async {
     if (busy || selected == null || _disposed) return null;
     cancelPreview();
     final eventId = selected!.eventId;
     final CheckInInput input;
     try {
-      input =
-          (fromQr
-                  ? CheckInInput.qr(eventId, value)
-                  : byIdNumber
-                  ? CheckInInput.idNumber(eventId, value)
-                  : CheckInInput.manual(eventId, value))
-              .withHandover(proxyName: proxyName, proxyIdNumber: proxyIdNumber);
+      input = fromQr
+          ? CheckInInput.qr(eventId, value)
+          : byIdNumber
+          ? CheckInInput.idNumber(eventId, value)
+          : CheckInInput.manual(eventId, value);
     } catch (e) {
       error = e.toString();
       lastResult = null;
@@ -274,7 +270,12 @@ class CheckInController extends ChangeNotifier {
         selected?.eventId != input.eventId) {
       return null;
     }
-    return _send(input);
+    if (preview!.requiresTicketClaim && !preview!.canConfirmPresence) {
+      error = 'VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.';
+      notifyListeners();
+      return null;
+    }
+    return _send(input.withPresence(preview!.requiresTicketClaim));
   }
 
   void cancelPreview() {
@@ -306,16 +307,26 @@ class CheckInController extends ChangeNotifier {
   /// registrationId đang gửi «Xác nhận đã nhận kit».
   String? kitBusy;
 
-  /// Bước 2 sau check-in (giống web): staff xác nhận đã trao kit. Cần mạng.
-  /// Chưa xác nhận thì runner không được chuyển Running lúc xuất phát và không thấy nút «Chưa nhận kit».
-  Future<bool> confirmKit(String registrationId) async {
+  /// Xác nhận trao kit qua mạng; vé mới nhận kit độc lập với xác nhận có mặt.
+  Future<bool> confirmKit(
+    String registrationId, {
+    String? outsideWindowReason,
+  }) async {
     final eventId = selected?.eventId;
     if (eventId == null || kitBusy != null || _disposed) return false;
     kitBusy = registrationId;
     error = null;
     notifyListeners();
     try {
-      final at = await repository.confirmKit(eventId, registrationId);
+      final reason = outsideWindowReason?.trim();
+      final handover = <String, dynamic>{
+        if (reason != null && reason.isNotEmpty) 'outsideWindowReason': reason,
+      };
+      final at = await repository.confirmKit(
+        eventId,
+        registrationId,
+        handover: handover,
+      );
       if (_disposed) return false;
       final value = at.toUtc().toIso8601String();
       entries = [
@@ -330,6 +341,12 @@ class CheckInController extends ChangeNotifier {
               ? CheckInEntry({...e.data, 'kitCollectedAtUtc': value})
               : e,
       ];
+      if (preview?.registrationId == registrationId) {
+        preview = CheckInPreview({
+          ...preview!.data,
+          'kitCollectedAtUtc': value,
+        });
+      }
       final last = lastResult;
       if (last != null && last.registrationId == registrationId) {
         lastResult = CheckInResult({...last.data, 'kitCollectedAtUtc': value});
