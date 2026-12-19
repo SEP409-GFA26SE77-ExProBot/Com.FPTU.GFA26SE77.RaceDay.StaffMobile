@@ -4,15 +4,12 @@ import 'check_in_models.dart';
 
 class CheckInInput {
   final String eventId;
+  final bool confirmPresence;
   final String? bib;
   final String? qrPayload;
 
   /// CCCD / giấy tờ runner khai khi đăng ký. Chỉ check-in online (máy không lưu CCCD).
   final String? idNumber;
-
-  /// Người nhận kit hộ (họ tên + CCCD). Chỉ online.
-  final String? proxyName;
-  final String? proxyIdNumber;
 
   /// Lý do phát kit ngoài giờ nhận kit (khi máy chủ trả KIT_OUTSIDE_WINDOW).
   final String? outsideWindowReason;
@@ -21,41 +18,37 @@ class CheckInInput {
     this.bib,
     this.qrPayload,
     this.idNumber,
-    this.proxyName,
-    this.proxyIdNumber,
     this.outsideWindowReason,
+    this.confirmPresence = false,
   });
 
   /// Mã lỗi máy chủ khi staff phát kit ngoài giờ mà chưa nhập lý do.
   static const outsideWindowCode = 'KIT_OUTSIDE_WINDOW';
 
-  bool get hasProxy => proxyName != null;
+  bool get requiresOnlinePresence {
+    if (confirmPresence) return true;
+    if (qrPayload == null) return false;
+    return (jsonDecode(qrPayload!) as Json)['registration_id'] != null;
+  }
 
-  /// Thêm người nhận hộ và/hoặc lý do ngoài giờ vào cùng lượt tra cứu.
-  CheckInInput withHandover({
-    String? proxyName,
-    String? proxyIdNumber,
-    String? outsideWindowReason,
-  }) {
-    final rawName = proxyName?.trim() ?? this.proxyName;
-    final name = rawName == null || rawName.isEmpty ? null : rawName;
-    final rawId =
-        proxyIdNumber?.replaceAll(RegExp(r'[\s.\-]'), '') ?? this.proxyIdNumber;
-    final id = rawId == null || rawId.isEmpty ? null : rawId;
-    if ((name == null) != (id == null)) {
-      throw AppException('Nhận hộ: nhập đủ họ tên và số CCCD của người nhận.');
-    }
-    if (id != null && (id.length < 6 || id.length > 30)) {
-      throw AppException('Số CCCD người nhận hộ không hợp lệ.');
-    }
+  CheckInInput withPresence(bool value) => CheckInInput._(
+    eventId,
+    bib: bib,
+    qrPayload: qrPayload,
+    idNumber: idNumber,
+    outsideWindowReason: outsideWindowReason,
+    confirmPresence: value,
+  );
+
+  /// Thêm lý do phát kit ngoài giờ.
+  CheckInInput withHandover({String? outsideWindowReason}) {
     final rawReason = outsideWindowReason?.trim() ?? this.outsideWindowReason;
     return CheckInInput._(
       eventId,
+      confirmPresence: confirmPresence,
       bib: bib,
       qrPayload: qrPayload,
       idNumber: idNumber,
-      proxyName: name,
-      proxyIdNumber: id,
       outsideWindowReason: rawReason == null || rawReason.isEmpty
           ? null
           : rawReason,
@@ -119,11 +112,10 @@ class CheckInInput {
 
   Json toJson() => {
     'eventId': eventId,
+    if (confirmPresence) 'confirmPresence': true,
     if (bib != null) 'bib': bib,
     if (qrPayload != null) 'qrPayload': qrPayload,
     if (idNumber != null) 'idNumber': idNumber,
-    if (proxyName != null) 'proxyName': proxyName,
-    if (proxyIdNumber != null) 'proxyIdNumber': proxyIdNumber,
     if (outsideWindowReason != null) 'outsideWindowReason': outsideWindowReason,
   };
 }

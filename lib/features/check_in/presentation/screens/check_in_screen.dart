@@ -7,7 +7,15 @@ import '../../domain/check_in_models.dart';
 import '../controller/check_in_controller.dart';
 import 'qr_scanner_screen.dart';
 
-enum EntryFilter { all, checkedIn, waiting, noKit, pending }
+enum EntryFilter {
+  all('Tất cả'),
+  checkedIn('Đã check-in'),
+  waiting('Chưa check-in'),
+  pending('Chờ đồng bộ');
+
+  const EntryFilter(this.label);
+  final String label;
+}
 
 class CheckInScreen extends StatefulWidget {
   final CheckInController controller;
@@ -20,46 +28,84 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _bib = TextEditingController();
   final _search = TextEditingController();
   EntryFilter _filter = EntryFilter.all;
+  double? _distanceKm;
   bool _scanning = false;
   bool _byIdNumber = false;
   final _scroll = ScrollController();
+  final _lookupFocus = FocusNode();
   final _previewKey = GlobalKey();
+  final _resultKey = GlobalKey();
+  final _errorKey = GlobalKey();
+  final _outsideWindowKey = GlobalKey();
   final _reason = TextEditingController();
+  String? _qrLookupError;
   CheckInController get c => widget.controller;
+  bool get _canScan =>
+      c.selected != null && !c.busy && c.kitBusy == null && !_scanning;
 
   @override
   void dispose() {
     _bib.dispose();
     _search.dispose();
     _scroll.dispose();
+    _lookupFocus.dispose();
     _reason.dispose();
     super.dispose();
   }
 
   Future<void> _scan() async {
-    final assignment = c.selected;
-    if (assignment == null || c.busy || _scanning) return;
+    if (!_canScan) return;
+    final assignment = c.selected!;
+    var manualLookup = false;
+    FocusScope.of(context).unfocus();
     setState(() => _scanning = true);
-    final raw = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => QrScannerScreen(eventName: assignment.eventName),
-      ),
-    );
-    if (!mounted) return;
-    // A camera permission dialog can trigger a concurrent resume refresh.
-    while (c.busy && mounted) {
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+    try {
+      final raw = await Navigator.of(context).push<String>(
+        MaterialPageRoute(
+          builder: (_) => QrScannerScreen(
+            eventName: assignment.eventName,
+            onManualLookup: () => manualLookup = true,
+          ),
+        ),
+      );
+      if (raw == null && !manualLookup) return;
+      // A camera permission dialog can trigger a concurrent resume refresh.
+      while (mounted && c.busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      if (!mounted || c.selected?.eventId != assignment.eventId) return;
+      if (manualLookup) {
+        c.cancelPreview();
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _canScan) _lookupFocus.requestFocus();
+        });
+      } else if (raw != null) {
+        _qrLookupError = null;
+        _reason.clear();
+        final preview = await c.submit(raw, fromQr: true);
+        if (!mounted || c.selected?.eventId != assignment.eventId) return;
+        if (preview != null) {
+          _reveal(_previewKey);
+        } else if (c.error != null) {
+          _qrLookupError = c.error;
+          _reveal(_errorKey);
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _scanning = false);
     }
-    if (!mounted) return;
-    if (raw != null && c.selected?.eventId == assignment.eventId) {
-      await c.submit(raw, fromQr: true);
-    }
-    if (mounted) setState(() => _scanning = false);
   }
 
   Future<void> _manual() async {
     FocusScope.of(context).unfocus();
+    _qrLookupError = null;
     await c.submit(_bib.text, fromQr: false, byIdNumber: _byIdNumber);
+  }
+
+  void _closePreview() {
+    c.cancelPreview();
+    if (_scroll.hasClients) _scroll.jumpTo(0);
   }
 
   Future<void> _verify() async {
@@ -67,14 +113,20 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (mounted && result != null) {
       _bib.clear();
       _reason.clear();
+      _reveal(_resultKey);
+    } else if (c.outsideWindowMessage != null) {
+      _reveal(_outsideWindowKey);
+    } else if (c.error != null) {
+      _reveal(_errorKey);
     }
   }
 
   void _reveal(GlobalKey key) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && key.currentContext != null) {
+        final target = key.currentContext;
+        if (mounted && target != null) {
           Scrollable.ensureVisible(
-            key.currentContext!,
+            target,
             alignment: 0.05,
             duration: const Duration(milliseconds: 250),
           );
@@ -115,6 +167,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   }
 
   Future<void> _lookupMember(CheckInEntry row) async {
+    _qrLookupError = null;
     setState(() {
       _byIdNumber = false;
       _bib.text = row.bibNumber;
@@ -131,6 +184,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (mounted && result != null) {
       _bib.clear();
       _reason.clear();
+      _reveal(_resultKey);
+    } else if (c.error != null) {
+      _reveal(_errorKey);
     }
   }
 
@@ -186,6 +242,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
           .toList();
       final byId = {for (final p in pending) p.registrationId: p};
       final confirmed = c.entries.where((e) => e.checkedIn).length;
+      final distances =
+          c.entries.map((row) => row.distanceKm).nonNulls.toSet().toList()
+            ..sort();
+      final distance = distances.contains(_distanceKm) ? _distanceKm : null;
       final query = _search.text.trim().toLowerCase();
       final entries = c.entries.where((row) {
         final queued = byId[row.registrationId];
@@ -193,14 +253,13 @@ class _CheckInScreenState extends State<CheckInScreen> {
           EntryFilter.all => true,
           EntryFilter.checkedIn => row.checkedIn,
           EntryFilter.waiting => !row.checkedIn && queued == null,
-          EntryFilter.noKit => !row.kitCollected,
-          EntryFilter.pending => queued != null,
+          EntryFilter.pending => !row.checkedIn && queued != null,
         };
         return matchesFilter &&
+            (distance == null || row.distanceKm == distance) &&
             ('${row.fullName} ${row.bibNumber}'.toLowerCase().contains(query));
       }).toList();
-      final enabled =
-          assignment != null && !c.busy && !_scanning && c.preview == null;
+      final enabled = _canScan && c.preview == null;
       return RefreshIndicator(
         onRefresh: c.refresh,
         child: StaffContent(
@@ -228,20 +287,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                       'Mất kết nối. Chỉ đối chiếu được runner trong danh sách đã tải; lượt mới sẽ chờ máy chủ xác nhận.',
                   icon: Icons.wifi_off,
                 ),
-              ),
-            if (c.error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: StatusPanel(
-                  message: c.error!,
-                  color: AppColors.error,
-                  icon: Icons.error_outline,
-                ),
-              ),
-            if (c.outsideWindowMessage case final message?)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: _outsideWindowCard(message),
               ),
             StaffSection(
               title: 'Phát kit cho runner',
@@ -299,6 +344,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     Expanded(
                       child: TextField(
                         controller: _bib,
+                        focusNode: _lookupFocus,
                         enabled: enabled,
                         textInputAction: TextInputAction.done,
                         onSubmitted: (_) => _manual(),
@@ -330,13 +376,40 @@ class _CheckInScreenState extends State<CheckInScreen> {
                     ),
                   ],
                 ),
+                if (c.error case final error?) ...[
+                  const SizedBox(height: 12),
+                  StatusPanel(
+                    key: _errorKey,
+                    message: error,
+                    color: AppColors.error,
+                    icon: Icons.warning_amber_outlined,
+                    action: error == _qrLookupError
+                        ? OutlinedButton.icon(
+                            onPressed: _canScan ? _scan : null,
+                            icon: const Icon(Icons.qr_code_scanner),
+                            label: const Text('Quét lại'),
+                          )
+                        : null,
+                  ),
+                ],
+                if (c.outsideWindowMessage case final message?)
+                  KeyedSubtree(
+                    key: _outsideWindowKey,
+                    child: _outsideWindowCard(message),
+                  ),
                 if (c.lastResult case final result?) ...[
                   const SizedBox(height: 8),
-                  _result(result),
+                  KeyedSubtree(key: _resultKey, child: _result(result)),
                 ],
                 if (c.preview case final preview?) ...[
                   const SizedBox(height: 8),
-                  Container(key: _previewKey, child: _preview(preview)),
+                  KeyedSubtree(
+                    key: _previewKey,
+                    child: _preview(
+                      preview,
+                      pending: byId[preview.registrationId],
+                    ),
+                  ),
                 ],
               ],
             ),
@@ -371,7 +444,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ),
             const SizedBox(height: 16),
             StaffSection(
-              title: 'Danh sách runner (${c.entries.length})',
+              title: 'Danh sách runner (${entries.length}/${c.entries.length})',
               children: [
                 TextField(
                   controller: _search,
@@ -382,23 +455,39 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
+                DropdownButtonFormField<EntryFilter>(
+                  initialValue: _filter,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Trạng thái check-in',
+                  ),
+                  items: [
                     for (final filter in EntryFilter.values)
-                      ChoiceChip(
-                        label: Text(switch (filter) {
-                          EntryFilter.all => 'Tất cả',
-                          EntryFilter.checkedIn => 'Đã check-in',
-                          EntryFilter.waiting => 'Chưa check-in',
-                          EntryFilter.noKit => 'Chưa nhận kit',
-                          EntryFilter.pending => 'Chờ đồng bộ',
-                        }),
-                        selected: _filter == filter,
-                        onSelected: (_) => setState(() => _filter = filter),
+                      DropdownMenuItem(
+                        value: filter,
+                        child: Text(filter.label),
                       ),
                   ],
+                  onChanged: (filter) =>
+                      setState(() => _filter = filter ?? EntryFilter.all),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<double>(
+                  initialValue: distance,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Cự ly'),
+                  hint: const Text('Tất cả cự ly'),
+                  items: [
+                    const DropdownMenuItem(child: Text('Tất cả cự ly')),
+                    for (final km in distances)
+                      DropdownMenuItem(
+                        value: km,
+                        child: Text(
+                          '${NumberFormat('0.###', 'vi').format(km)} km',
+                        ),
+                      ),
+                  ],
+                  onChanged: (km) => setState(() => _distanceKm = km),
                 ),
               ],
             ),
@@ -443,75 +532,117 @@ class _CheckInScreenState extends State<CheckInScreen> {
     ),
   );
 
-  Widget _preview(CheckInPreview preview) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      const Divider(height: 24),
-      StatusPanel(
-        icon: preview.checkedIn
-            ? Icons.check_circle_outline
-            : Icons.assignment_ind_outlined,
-        color: preview.checkedIn ? AppColors.success : AppColors.primaryDark,
-        title: preview.checkedIn
-            ? 'Đã check-in trước đó'
-            : 'Xác minh thông tin runner',
-        message: preview.checkedIn
-            ? _time(preview.checkedInAt)
-            : 'Chưa ghi nhận check-in. Kiểm tra thông tin trước khi xác nhận.',
-      ),
-      const SizedBox(height: 16),
-      Text(
-        preview.fullName,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-      const SizedBox(height: 8),
-      _ticketType(preview),
-      for (final detail in [
-        (Icons.badge_outlined, 'BIB: ${preview.bibNumber}'),
-        (
-          Icons.credit_card_outlined,
-          'CCCD: ${preview.idNumber?.isNotEmpty == true
-              ? preview.idNumber
-              : preview.fromCache
-              ? 'Cần kết nối mạng để xem'
-              : 'Chưa cung cấp'}',
-        ),
-        (Icons.directions_run_outlined, preview.distanceLabel),
-      ])
-        Padding(
-          padding: const EdgeInsets.only(top: 12),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(detail.$1, size: 20, color: AppColors.textMuted),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  detail.$2,
-                  style: const TextStyle(color: AppColors.textPrimary),
-                ),
-              ),
-            ],
+  Future<void> _confirmKit(CheckInEntry row) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (_) => const _KitConfirmationDialog(),
+    );
+    if (!mounted || reason == null) return;
+    await c.confirmKit(row.registrationId, outsideWindowReason: reason);
+  }
+
+  Widget _preview(CheckInPreview preview, {required PendingCheckIn? pending}) {
+    final pendingSync =
+        !preview.checkedIn && pending != null && pending.error == null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Divider(height: 24),
+        Text(
+          'BIB ${preview.bibNumber} · ${preview.fullName}',
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+            color: AppColors.textPrimary,
+            fontWeight: FontWeight.w800,
           ),
         ),
-      const SizedBox(height: 16),
-      if (!preview.checkedIn && c.outsideWindowInput == null)
-        FilledButton.icon(
-          onPressed: c.busy ? null : _verify,
-          icon: const Icon(Icons.verified_outlined),
-          label: const Text('Verify check-in'),
+        const SizedBox(height: 8),
+        _ticketType(preview),
+        for (final detail in [
+          (Icons.directions_run_outlined, preview.distanceLabel),
+          (
+            Icons.credit_card_outlined,
+            'CCCD: ${preview.idNumber?.isNotEmpty == true
+                ? preview.idNumber
+                : preview.fromCache
+                ? 'Cần kết nối mạng để xem'
+                : 'Chưa cung cấp'}',
+          ),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(detail.$1, size: 20, color: AppColors.textMuted),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    detail.$2,
+                    style: const TextStyle(color: AppColors.textPrimary),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        const SizedBox(height: 16),
+        if (preview.checkedIn)
+          StatusPanel(
+            title: 'Đã check-in trước đó',
+            message: preview.checkedInAt == null
+                ? 'Vé này đã được ghi nhận.'
+                : 'Giờ ghi nhận: ${_time(preview.checkedInAt)}',
+            icon: Icons.info_outline,
+            color: AppColors.textSecondary,
+          )
+        else if (pendingSync)
+          const StatusPanel(
+            title: 'Đã lưu trước đó · Chờ đồng bộ',
+            message: 'Lượt này đang chờ máy chủ xác nhận.',
+            icon: Icons.cloud_upload_outlined,
+          )
+        else
+          const StatusPanel(
+            title: 'Xác minh thông tin runner',
+            message: 'Kiểm tra thông tin trước khi xác nhận check-in.',
+            icon: Icons.assignment_ind_outlined,
+          ),
+        const SizedBox(height: 8),
+        if (preview.requiresTicketClaim && !preview.canConfirmPresence)
+          const StatusPanel(
+            message: 'VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.',
+            icon: Icons.info_outline,
+          ),
+        if (preview.requiresTicketClaim || preview.checkedIn || pendingSync)
+          _kitAction(preview, pendingSync: pendingSync),
+        if (!preview.checkedIn &&
+            !(pendingSync && preview.fromCache) &&
+            preview.canConfirmPresence &&
+            c.outsideWindowInput == null)
+          FilledButton.icon(
+            onPressed: _canScan ? _verify : null,
+            icon: const Icon(Icons.verified_outlined),
+            label: Text(
+              preview.requiresTicketClaim
+                  ? 'Xác nhận VĐV có mặt'
+                  : 'Xác nhận check-in',
+            ),
+          ),
+        if (preview.checkedIn || pendingSync) _scanNext(),
+        TextButton(
+          onPressed: _canScan ? _closePreview : null,
+          child: Text(preview.checkedIn || pendingSync ? 'Đóng' : 'Huỷ'),
         ),
-      TextButton(
-        onPressed: c.busy ? null : c.cancelPreview,
-        child: Text(preview.checkedIn ? 'Đóng' : 'Huỷ'),
-      ),
-    ],
+      ],
+    );
+  }
+
+  Widget _scanNext() => OutlinedButton.icon(
+    onPressed: _canScan ? _scan : null,
+    icon: const Icon(Icons.qr_code_scanner),
+    label: const Text('Quét vé tiếp theo'),
   );
 
-  /// Bước 2 sau check-in, giống web: nút «Xác nhận đã nhận kit» hoặc mốc đã nhận.
+  /// Vé mới nhận kit độc lập với có mặt; giữ bước nhận kit cũ cho vé legacy.
   Widget _kitAction(CheckInEntry row, {required bool pendingSync}) {
     if (pendingSync) {
       return const Text(
@@ -519,7 +650,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
         style: TextStyle(fontSize: 12, color: AppColors.primaryDark),
       );
     }
-    if (!row.checkedIn) return const SizedBox.shrink();
+    if (!row.requiresTicketClaim && !row.checkedIn) {
+      return const SizedBox.shrink();
+    }
     if (row.kitCollected) {
       return StaffTag(
         'Đã nhận kit · ${_time(row.kitCollectedAt)}',
@@ -531,9 +664,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: c.kitBusy != null || c.busy
+        onPressed: !_canScan
             ? null
-            : () => c.confirmKit(row.registrationId),
+            : () => row.requiresTicketClaim
+                  ? _confirmKit(row)
+                  : c.confirmKit(row.registrationId),
         icon: busy
             ? const SizedBox(
                 width: 16,
@@ -541,7 +676,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.inventory_2_outlined),
-        label: const Text('Xác nhận đã nhận kit'),
+        label: Text(
+          row.requiresTicketClaim ? 'Phát kit cho VĐV' : 'Xác nhận đã nhận kit',
+        ),
       ),
     );
   }
@@ -549,8 +686,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Widget _result(CheckInResult result) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _ticketType(result),
       _resultPanel(result),
+      _ticketType(result),
       if (!result.pendingSync && !result.kitCollected)
         const Padding(
           padding: EdgeInsets.only(top: 8),
@@ -561,31 +698,34 @@ class _CheckInScreenState extends State<CheckInScreen> {
         ),
       const SizedBox(height: 8),
       _kitAction(result, pendingSync: result.pendingSync),
+      const SizedBox(height: 8),
+      _scanNext(),
     ],
   );
 
   Widget _resultPanel(CheckInResult result) => StatusPanel(
-    color: result.alreadyCheckedIn
-        ? AppColors.error
-        : result.pendingSync
+    color: result.pendingSync
         ? AppColors.primaryDark
+        : result.alreadyCheckedIn
+        ? AppColors.textSecondary
         : AppColors.success,
-    icon: result.alreadyCheckedIn
-        ? Icons.error_outline
-        : result.pendingSync
+    icon: result.pendingSync
         ? Icons.cloud_upload_outlined
+        : result.alreadyCheckedIn
+        ? Icons.info_outline
         : Icons.check_circle_outline,
     title: result.pendingSync
         ? (result.alreadyCheckedIn
-              ? 'Đã lưu trước đó · chờ đồng bộ'
-              : 'Đã lưu trên máy · chờ đồng bộ')
+              ? 'Đã lưu trước đó · Chờ đồng bộ'
+              : 'Đã lưu trên máy · Chờ đồng bộ')
         : result.alreadyCheckedIn
         ? 'Đã check-in trước đó'
         : 'Check-in thành công',
     message:
         'BIB ${result.bibNumber} · ${result.fullName}\n'
-        '${result.distanceLabel}\n${_time(result.checkedInAt)}'
-        '${!result.pendingSync ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
+        '${result.distanceLabel}'
+        '${!result.pendingSync && result.checkedInAt != null ? '\n${_time(result.checkedInAt)}' : ''}'
+        '${!result.pendingSync && !result.requiresTicketClaim ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
         '${result.proxyName != null ? '\nNhận hộ: ${result.proxyName}${result.proxyIdNumberLast4 != null ? ' (CCCD …${result.proxyIdNumberLast4})' : ''}' : ''}'
         '${result.outsideWindow ? '\nNgoài giờ nhận kit${result.outsideWindowReason != null ? ': ${result.outsideWindowReason}' : ''}' : ''}',
   );
@@ -679,7 +819,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         ? const Color(0xFF166534)
         : pending != null
         ? AppColors.primaryDark
-        : AppColors.textMuted;
+        : AppColors.primaryDark;
     final label = pending?.error != null
         ? 'Đồng bộ bị từ chối'
         : row.checkedIn
@@ -719,9 +859,22 @@ class _CheckInScreenState extends State<CheckInScreen> {
               style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 10),
-            StaffTag(
-              row.status == 'confirmed' ? label : row.registrationStatusLabel,
-              color: color,
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                StaffTag(
+                  row.status == 'confirmed'
+                      ? label
+                      : row.registrationStatusLabel,
+                  color: color,
+                ),
+                if (!inGroup && row.status == 'confirmed' && !row.kitCollected)
+                  const StaffTag(
+                    'Chưa nhận kit',
+                    color: AppColors.textSecondary,
+                  ),
+              ],
             ),
             if (inGroup &&
                 row.status == 'confirmed' &&
@@ -761,4 +914,53 @@ class _CheckInScreenState extends State<CheckInScreen> {
       ),
     );
   }
+}
+
+class _KitConfirmationDialog extends StatefulWidget {
+  const _KitConfirmationDialog();
+  @override
+  State<_KitConfirmationDialog> createState() => _KitConfirmationDialogState();
+}
+
+class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
+  final reason = TextEditingController();
+
+  @override
+  void dispose() {
+    reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Xác nhận phát kit'),
+    content: SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Text(
+            'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: reason,
+            maxLength: 500,
+            decoration: const InputDecoration(
+              labelText: 'Lý do phát ngoài giờ (nếu có)',
+            ),
+          ),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, reason.text.trim()),
+        child: const Text('Xác nhận phát kit'),
+      ),
+    ],
+  );
 }

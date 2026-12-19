@@ -37,6 +37,9 @@ class CheckInEntry {
   String get fullName => data['fullName'] as String? ?? '';
   String? get groupId => data['groupId'] as String?;
   bool get isProxy => data['isProxy'] == true;
+  bool get requiresTicketClaim => data['requiresTicketClaim'] == true;
+  bool get canConfirmPresence =>
+      !requiresTicketClaim || data['canConfirmPresence'] == true;
   String get ticketLabel => groupId == null
       ? 'Vé cá nhân'
       : isProxy
@@ -56,7 +59,7 @@ class CheckInEntry {
   DateTime? get checkedInAt =>
       DateTime.tryParse(data['checkedInAtUtc']?.toString() ?? '');
 
-  /// Bước 2: staff bấm «Xác nhận đã nhận kit». Chỉ khi có giá trị này runner mới được chuyển Running lúc xuất phát.
+  /// Phát kit và có mặt tại giải là hai mốc riêng với vé nhận qua email.
   DateTime? get kitCollectedAt =>
       DateTime.tryParse(data['kitCollectedAtUtc']?.toString() ?? '');
   bool get kitCollected => kitCollectedAt != null;
@@ -64,6 +67,19 @@ class CheckInEntry {
   /// Runner bấm «Chưa nhận kit» sau khi staff xác nhận.
   DateTime? get kitNotReceivedReportedAt =>
       DateTime.tryParse(data['kitNotReceivedReportedAtUtc']?.toString() ?? '');
+
+  static final _kmInLabel = RegExp(
+    r'(\d+(?:[.,]\d+)?)\s*km\b',
+    caseSensitive: false,
+  );
+  double? get distanceKm {
+    final value = data['distanceKm'];
+    if (value is num) return value.toDouble();
+    // Older cached rows can contain only a display label.
+    final km = _kmInLabel.firstMatch(distanceLabel)?.group(1);
+    return km == null ? null : double.tryParse(km.replaceAll(',', '.'));
+  }
+
   String get distanceLabel =>
       data['distanceLabel'] as String? ??
       (data['distanceKm'] != null

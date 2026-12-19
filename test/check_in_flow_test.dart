@@ -459,25 +459,16 @@ void main() {
     },
   );
 
-  test('Proxy pickup needs both name and CCCD and is never queued offline', () async {
-    expect(
-      () => CheckInInput.manual(eventId, '000123').withHandover(proxyName: 'An'),
-      throwsA(isA<AppException>()),
-    );
-    final withProxy = CheckInInput.manual(
-      eventId,
-      '000123',
-    ).withHandover(proxyName: ' Nguyễn Văn Nhận ', proxyIdNumber: '079 123.456-789');
-    expect(withProxy.toJson(), {
+  test('Kit outside-window reason carries no pickup proxy data', () {
+    final input = CheckInInput.manual(eventId, '000123')
+        .withHandover(outsideWindowReason: '  BTC cho phép nhận sớm  ')
+        .withPresence(true);
+    expect(input.toJson(), {
       'eventId': eventId,
       'bib': '000123',
-      'proxyName': 'Nguyễn Văn Nhận',
-      'proxyIdNumber': '079123456789',
+      'confirmPresence': true,
+      'outsideWindowReason': 'BTC cho phép nhận sớm',
     });
-    await seed();
-    final offline = repository((_) => throw http.ClientException('offline'));
-    await expectLater(offline.checkIn(withProxy), throwsA(isA<AppException>()));
-    expect(await offline.pending(), isEmpty);
   });
 
   test('Server duplicate result retains first check-in timestamp', () async {
@@ -497,7 +488,9 @@ void main() {
     final repo = repository((_) => reply.future);
     CheckInResult? result;
     unawaited(
-      repo.checkIn(CheckInInput.qr(eventId, qr)).then((value) => result = value),
+      repo
+          .checkIn(CheckInInput.qr(eventId, qr))
+          .then((value) => result = value),
     );
 
     await tester.pump();
@@ -775,49 +768,56 @@ void main() {
     controller.dispose();
   });
 
-  test('Kit confirmation is step 2 after check-in, like the web scanner', () async {
-    final calls = <http.Request>[];
-    final repo = repository((request) {
-      calls.add(request);
-      if (request.url.path.endsWith('/staff/me')) return response([assignment]);
-      if (request.url.path.endsWith('/check-ins')) {
-        return response([
-          {...runner, 'checkedIn': true, 'checkedInAtUtc': '2026-10-22T02:30:00Z'},
-        ]);
-      }
-      return response({
-        'registrationId': 'registration-1',
-        'bibNumber': '000123',
-        'fullName': 'Nguyễn An',
-        'kitCollectedAtUtc': '2026-10-22T02:31:00Z',
-        'alreadyConfirmed': false,
+  test(
+    'Kit confirmation is step 2 after check-in, like the web scanner',
+    () async {
+      final calls = <http.Request>[];
+      final repo = repository((request) {
+        calls.add(request);
+        if (request.url.path.endsWith('/staff/me')) {
+          return response([assignment]);
+        }
+        if (request.url.path.endsWith('/check-ins')) {
+          return response([
+            {
+              ...runner,
+              'checkedIn': true,
+              'checkedInAtUtc': '2026-10-22T02:30:00Z',
+            },
+          ]);
+        }
+        return response({
+          'registrationId': 'registration-1',
+          'bibNumber': '000123',
+          'fullName': 'Nguyễn An',
+          'kitCollectedAtUtc': '2026-10-22T02:31:00Z',
+          'alreadyConfirmed': false,
+        });
       });
-    });
-    final controller = CheckInController(repo);
-    await controller.refresh();
-    await controller.select(controller.assignments.single);
-    expect(controller.entries.single.checkedIn, isTrue);
-    expect(controller.entries.single.kitCollected, isFalse);
+      final controller = CheckInController(repo);
+      await controller.refresh();
+      await controller.select(controller.assignments.single);
+      expect(controller.entries.single.checkedIn, isTrue);
+      expect(controller.entries.single.kitCollected, isFalse);
 
-    expect(await controller.confirmKit('registration-1'), isTrue);
-    final post = calls.last;
-    expect(post.method, 'POST');
-    expect(post.url.path, '/api/v1/event/check-in/registration-1/kit');
-    expect(post.url.queryParameters['eventId'], eventId);
-    expect(
-      controller.entries.single.kitCollectedAt,
-      DateTime.parse('2026-10-22T02:31:00Z'),
-    );
-    final cached = local.read('list_$eventId')!.single;
-    expect(cached['kitCollectedAtUtc'], '2026-10-22T02:31:00Z');
-    controller.dispose();
-  });
+      expect(await controller.confirmKit('registration-1'), isTrue);
+      final post = calls.last;
+      expect(post.method, 'POST');
+      expect(post.url.path, '/api/v1/event/check-in/registration-1/kit');
+      expect(post.url.queryParameters['eventId'], eventId);
+      expect(
+        controller.entries.single.kitCollectedAt,
+        DateTime.parse('2026-10-22T02:31:00Z'),
+      );
+      final cached = local.read('list_$eventId')!.single;
+      expect(cached['kitCollectedAtUtc'], '2026-10-22T02:31:00Z');
+      controller.dispose();
+    },
+  );
 
   test('Kit confirmation needs network and is never queued', () async {
     await seed();
-    final repo = repository(
-      (request) => throw http.ClientException('offline'),
-    );
+    final repo = repository((request) => throw http.ClientException('offline'));
     await expectLater(
       repo.confirmKit(eventId, 'registration-1'),
       throwsA(
@@ -839,6 +839,162 @@ void main() {
       'kitNotReceivedReportedAtUtc': '2026-10-22T03:00:00Z',
     });
     expect(row.kitCollected, isTrue);
-    expect(row.kitNotReceivedReportedAt, DateTime.parse('2026-10-22T03:00:00Z'));
+    expect(
+      row.kitNotReceivedReportedAt,
+      DateTime.parse('2026-10-22T03:00:00Z'),
+    );
   });
+  test(
+    'Signed v2 QR preserves registration, revision and signature for online validation',
+    () {
+      final raw = jsonEncode({
+        'registration_id': 'registration-1',
+        'event_id': eventId,
+        'bib': '000123',
+        'revision': 2,
+        'sig': 'signed',
+      });
+      final input = CheckInInput.qr(eventId, raw).withPresence(true);
+      expect(input.requiresOnlinePresence, isTrue);
+      expect(input.toJson(), {
+        'eventId': eventId,
+        'qrPayload': raw,
+        'confirmPresence': true,
+      });
+      expect(input.toJson().containsKey('bib'), isFalse);
+    },
+  );
+
+  test(
+    'New group confirms only three actual attendees out of five collected kits',
+    () async {
+      final members = List.generate(
+        5,
+        (i) => <String, dynamic>{
+          ...runner,
+          'registrationId': 'registration-$i',
+          'bibNumber': '00012$i',
+          'groupId': 'group-1',
+          'requiresTicketClaim': true,
+          'canConfirmPresence': true,
+          'kitCollectedAtUtc': '2026-12-18T01:00:00Z',
+        },
+      );
+      final posts = <http.Request>[];
+      final repo = repository((r) {
+        if (r.url.path.endsWith('/staff/me')) return response([assignment]);
+        if (r.url.path.endsWith('/check-ins')) return response(members);
+        final body = jsonDecode(r.body) as Map;
+        final row = members.firstWhere((m) => m['bibNumber'] == body['bib']);
+        if (r.url.path.endsWith('/preview')) {
+          return response({...row, 'eventId': eventId});
+        }
+        posts.add(r);
+        expect(body['confirmPresence'], isTrue);
+        expect(body.containsKey('proxyName'), isFalse);
+        expect(body.containsKey('proxyIdNumber'), isFalse);
+        row['checkedIn'] = true;
+        row['checkedInAtUtc'] = '2026-12-18T02:00:00Z';
+        return response({...row, 'eventId': eventId});
+      });
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      for (var i = 0; i < 3; i++) {
+        await c.submit('00012$i', fromQr: false);
+        expect(c.preview!.checkedIn, isFalse);
+        await c.verify();
+      }
+      expect(posts, hasLength(3));
+      expect(c.groupMembers.where((m) => m.checkedIn), hasLength(3));
+      expect(c.groupMembers.where((m) => m.kitCollected), hasLength(5));
+      expect(c.groupMembers.skip(3).every((m) => !m.checkedIn), isTrue);
+      c.dispose();
+    },
+  );
+
+  test('Direct kit pickup before claiming does not confirm presence', () async {
+    final posts = <http.Request>[];
+    final newRow = <String, dynamic>{
+      ...runner,
+      'requiresTicketClaim': true,
+      'canConfirmPresence': false,
+    };
+    final repo = repository((r) {
+      if (r.url.path.endsWith('/staff/me')) return response([assignment]);
+      if (r.url.path.endsWith('/check-ins')) return response([newRow]);
+      if (r.url.path.endsWith('/preview')) {
+        return response({...newRow, 'eventId': eventId});
+      }
+      posts.add(r);
+      return response({'kitCollectedAtUtc': '2026-12-18T01:00:00Z'});
+    });
+    final c = CheckInController(repo);
+    await c.refresh();
+    await c.select(c.assignments.first);
+    await c.submit('000123', fromQr: false);
+    expect(await c.verify(), isNull);
+    expect(posts, isEmpty);
+    expect(
+      await c.confirmKit(
+        'registration-1',
+        outsideWindowReason: 'BTC cho phép nhận sớm',
+      ),
+      isTrue,
+    );
+    expect(posts.single.url.path, endsWith('/registration-1/kit'));
+    expect(jsonDecode(posts.single.body), {
+      'outsideWindowReason': 'BTC cho phép nhận sớm',
+    });
+    expect(c.preview!.kitCollected, isTrue);
+    expect(c.preview!.checkedIn, isFalse);
+    expect(c.entries.single.checkedIn, isFalse);
+    expect(local.read('list_$eventId')!.single['checkedIn'], isFalse);
+    expect(local.pending, isEmpty);
+    c.dispose();
+  });
+
+  test(
+    'Self kit pickup sends an empty handover body and never a presence request',
+    () async {
+      late http.Request call;
+      final repo = repository((r) {
+        call = r;
+        return response({'kitCollectedAtUtc': '2026-12-18T01:00:00Z'});
+      });
+      await repo.confirmKit(eventId, 'registration-1');
+      expect(call.url.path, endsWith('/registration-1/kit'));
+      expect(jsonDecode(call.body), isEmpty);
+    },
+  );
+
+  test(
+    'New tickets cannot be queued offline through signed QR, BIB or explicit presence',
+    () async {
+      await seed();
+      await local.write('list_$eventId', [
+        {...runner, 'requiresTicketClaim': true},
+      ]);
+      final repo = repository((_) => throw NetworkException());
+      final raw = jsonEncode({
+        'registration_id': 'registration-1',
+        'event_id': eventId,
+        'bib': '000123',
+        'revision': 2,
+        'sig': 'signed',
+      });
+      for (final input in [
+        CheckInInput.qr(eventId, raw),
+        CheckInInput.manual(eventId, '000123'),
+        CheckInInput.manual(eventId, '000123').withPresence(true),
+      ]) {
+        await expectLater(repo.checkIn(input), throwsA(isA<AppException>()));
+        expect(local.pending, isEmpty);
+      }
+      await expectLater(
+        repo.preview(CheckInInput.manual(eventId, '000123')),
+        throwsA(isA<AppException>()),
+      );
+    },
+  );
 }

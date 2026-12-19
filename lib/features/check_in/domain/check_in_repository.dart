@@ -12,7 +12,11 @@ abstract class CheckInRepository {
   Future<CheckInResult> checkIn(CheckInInput input);
 
   /// POST /check-in/{registrationId}/kit. Cần mạng; trả giờ máy chủ ghi nhận đã nhận kit.
-  Future<DateTime> confirmKit(String eventId, String registrationId);
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  });
   Future<List<PendingCheckIn>> pending();
   Future<bool> synchronize(Set<String> activeEventIds);
 }

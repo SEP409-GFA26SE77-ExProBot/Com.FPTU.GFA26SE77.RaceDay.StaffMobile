@@ -10,14 +10,14 @@
 ## Các bước trên thiết bị
 
 1. Đăng nhập Race-staff → hiện **Giải được phân công**, chưa tải danh sách runner. Nhấn **Vào check-in** tại giải A; kiểm tra đúng quầy/trạm và danh sách chỉ chứa runner confirmed. Nhấn quay lại để chọn giải B. Chỉ có một giải vẫn cần chọn; không có phân công thì hiện hướng dẫn liên hệ BTC.
-2. Mở vé runner trên RunnerMobile → quét từ StaffMobile → hiện tên/CCCD/BIB/cự ly, trạng thái vẫn chưa check-in. Nhấn Huỷ → không đổi trạng thái. Quét lại và nhấn “Verify check-in” → hiện thành công.
+2. Mở vé runner trên RunnerMobile → quét từ StaffMobile → thẻ đối chiếu tự vào tầm nhìn với BIB, tên, cự ly và CCCD. Nhấn Huỷ → không đổi trạng thái. Quét lại và nhấn “Xác nhận check-in” → hiện thành công và nút “Quét vé tiếp theo”.
 3. Làm mới trang scan-qr UserWeb hoặc chi tiết vé RunnerMobile → cùng checkedInAtUtc.
-4. Quét lại cùng vé → đã check-in trước đó; thời điểm không đổi.
-5. Quét vé B trong context A → báo sai giải, không gửi check-in sai event.
+4. Quét lại cùng vé → đã check-in trước đó; thời điểm không đổi. Kiểm tra trạng thái kit và nút “Quét vé tiếp theo”. Mở camera rồi quay lại → vẫn thấy vé vừa đối chiếu.
+5. Quét vé B trong context A → báo sai giải ngay trong tầm nhìn, có nút “Quét lại” và không gửi check-in sai event.
 6. Nhập BIB có số 0 đầu → giữ nguyên BIB. Nhập BIB không tồn tại/chưa confirmed → báo lỗi backend.
-7. Từ chối camera → có hướng dẫn và nút quay về nhập BIB; bật quyền trong settings rồi thử lại.
+7. Từ chối camera → có hướng dẫn và nút “Nhập BIB / CCCD”. Nhấn nút → ô tra cứu có con trỏ và bàn phím mở. Thao tác quay lại thông thường không mở bàn phím. Bật quyền trong cài đặt rồi thử lại.
 8. Mở camera → chuyển app nền → mở lại → camera hoạt động; thoát màn hình → camera dừng.
-9. Tải roster khi online, ngắt mạng rồi quét một runner khác → hiện thông tin đã tải, CCCD cần kết nối mạng; chưa có queue item. Nhấn “Verify check-in” → chờ đồng bộ; chưa tăng số đã xác nhận.
+9. Tải roster khi online, ngắt mạng rồi quét một runner khác → hiện thông tin đã tải, CCCD cần kết nối mạng; chưa có queue item. Nhấn “Xác nhận check-in” → chờ đồng bộ; chưa tăng số đã xác nhận.
 10. Quét lại offline → một queue item. Đóng/mở lại app bằng cùng tài khoản → queue còn.
 11. Đăng xuất khi còn queue → có thông báo. Đăng nhập tài khoản khác → không thấy queue của tài khoản trước.
 12. Khôi phục mạng → chờ tối đa 30 giây khi foreground hoặc nhấn đồng bộ → chỉ xác nhận sau HTTP thành công.

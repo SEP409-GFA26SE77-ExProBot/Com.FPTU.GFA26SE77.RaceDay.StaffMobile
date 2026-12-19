@@ -96,10 +96,15 @@ class CheckInRemoteDataSource {
     return CheckInResult(Json.from(data as Map));
   }
 
-  Future<Json> confirmKit(String eventId, String registrationId) async {
+  Future<Json> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
     final data = await client.post(
       ApiEndpoints.confirmKit(eventId, registrationId),
       token: await _token(),
+      body: handover ?? {},
       timeout: const Duration(seconds: 8),
     );
     return Json.from(data as Map);

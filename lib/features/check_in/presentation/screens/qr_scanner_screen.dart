@@ -4,7 +4,12 @@ import '../../../../shared/widgets/staff_scanner_page.dart';
 
 class QrScannerScreen extends StatefulWidget {
   final String eventName;
-  const QrScannerScreen({super.key, required this.eventName});
+  final VoidCallback onManualLookup;
+  const QrScannerScreen({
+    super.key,
+    required this.eventName,
+    required this.onManualLookup,
+  });
   @override
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
@@ -16,7 +21,13 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
     title: 'Quét QR vé runner',
     eventName: widget.eventName,
     guidance: 'Đưa mã QR trên vé RunnerMobile vào khung.',
-    backLabel: 'Quay về nhập BIB',
+    backLabel: 'Nhập BIB / CCCD',
+    onBack: () {
+      if (_returned) return;
+      _returned = true;
+      widget.onManualLookup();
+      Navigator.of(context).pop();
+    },
     onDetect: (capture) {
       if (_returned || !mounted) return;
       for (final barcode in capture.barcodes) {

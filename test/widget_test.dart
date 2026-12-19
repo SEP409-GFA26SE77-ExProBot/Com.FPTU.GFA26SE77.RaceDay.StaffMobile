@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:staff_mobile/core/theme/app_theme.dart';
 import 'package:staff_mobile/features/authentication/domain/entities/user_entity.dart';
@@ -95,7 +97,11 @@ class FakeRepository implements CheckInRepository {
   }
 
   @override
-  Future<DateTime> confirmKit(String eventId, String registrationId) async {
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
     kitConfirmCalls++;
     return DateTime.parse('2026-10-22T02:31:00Z');
   }
@@ -162,8 +168,267 @@ class GroupRepositoryFixture extends FakeRepository {
   }
 }
 
+class ClaimRepositoryFixture extends FakeRepository {
+  Json? handover;
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
+    ...(await super.preview(input)).data,
+    'requiresTicketClaim': true,
+    'canConfirmPresence': false,
+  });
+  @override
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
+    this.handover = handover;
+    return super.confirmKit(eventId, registrationId, handover: handover);
+  }
+}
+
+class OfflineRepositoryFixture extends FakeRepository {
+  PendingCheckIn? queued;
+
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
+    ...(await super.preview(input)).data,
+    'idNumber': null,
+    'fromCache': true,
+  });
+
+  @override
+  Future<CheckInResult> checkIn(CheckInInput input) async {
+    final result = await super.checkIn(input);
+    queued = PendingCheckIn({...result.data, 'bib': input.bib});
+    return CheckInResult({
+      ...result.data,
+      'status': 'pending_sync',
+      'fromCache': true,
+    });
+  }
+
+  @override
+  Future<List<PendingCheckIn>> pending() async => [?queued];
+}
+
+class FilteredRosterFixture extends FakeRepository {
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async => Loaded([
+    for (final (bib, name, km, label, checkedIn) in [
+      ('00101', 'An đã đến', 10, 'Road · 10K', true),
+      ('00102', 'Bình chưa tới', null, 'Road · 10 KM', false),
+      ('00103', 'Chi chờ mạng', 10, 'Trail · Ngắn', false),
+      ('00104', 'Dũng chạy dài', 21.1, 'Trail · Dài', false),
+      ('00105', 'Em chưa có cự ly', null, null, false),
+    ])
+      CheckInEntry({
+        'registrationId': bib,
+        'bibNumber': bib,
+        'fullName': name,
+        'status': 'confirmed',
+        'checkedIn': checkedIn,
+        'distanceKm': km,
+        'distanceLabel': label,
+      }),
+  ]);
+
+  @override
+  Future<List<PendingCheckIn>> pending() async => [
+    PendingCheckIn({
+      'eventId': 'event-1',
+      'registrationId': '00103',
+      'bib': '00103',
+      'fullName': 'Chi chờ mạng',
+    }),
+  ];
+}
+
+Future<CheckInController> openCheckIn(
+  WidgetTester tester,
+  FakeRepository repository,
+) async {
+  tester.view.physicalSize = const Size(320, 640);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  const camera = MethodChannel('dev.steenbakker.mobile_scanner/scanner/method');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(camera, (call) async {
+    if (call.method == 'state') return 2;
+    if (call.method == 'request') return false;
+    return null;
+  });
+  addTearDown(() => messenger.setMockMethodCallHandler(camera, null));
+  final controller = CheckInController(repository);
+  addTearDown(controller.dispose);
+  await controller.refresh();
+  await controller.select(controller.assignments.first);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: AppTheme.lightTheme,
+      home: Scaffold(body: CheckInScreen(controller: controller)),
+    ),
+  );
+  return controller;
+}
+
+Future<void> tapVisible(WidgetTester tester, String label) async {
+  final button = find.text(label).first;
+  await tester.ensureVisible(button);
+  await tester.pumpAndSettle();
+  await tester.tap(button);
+  await tester.pumpAndSettle();
+}
+
+Future<void> readQr(WidgetTester tester, String raw) async {
+  final scanner = tester.widget<MobileScanner>(find.byType(MobileScanner));
+  scanner.onDetect!(
+    BarcodeCapture(
+      barcodes: [Barcode(format: BarcodeFormat.qrCode, rawValue: raw)],
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('Roster combines check-in status, distance and BIB search', (
+    tester,
+  ) async {
+    await openCheckIn(tester, FilteredRosterFixture());
+    tester.view.physicalSize = const Size(320, 1000);
+    await tester.pumpAndSettle();
+
+    Future<void> choose<T>(String label) async {
+      final field = find.byType(DropdownButtonFormField<T>);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose<double>('10 km');
+    expect(find.text('Danh sách runner (3/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Chưa check-in');
+    expect(find.text('Danh sách runner (1/5)'), findsOneWidget);
+    expect(find.text('Bình chưa tới'), findsOneWidget);
+    expect(find.text('Chi chờ mạng'), findsNothing);
+
+    final search = find.widgetWithText(TextField, 'Tìm theo tên hoặc BIB');
+    await tester.ensureVisible(search);
+    await tester.enterText(search, '00104');
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách runner (0/5)'), findsOneWidget);
+    expect(find.text('Không có runner phù hợp.'), findsOneWidget);
+    await choose<double>('21,1 km');
+    expect(find.text('Dũng chạy dài'), findsOneWidget);
+
+    await tester.ensureVisible(search);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    await choose<double>('Tất cả cự ly');
+    expect(find.text('Danh sách runner (3/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Chờ đồng bộ');
+    expect(find.text('Chi chờ mạng'), findsOneWidget);
+    expect(find.text('Danh sách runner (1/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Đã check-in');
+    expect(find.text('An đã đến'), findsOneWidget);
+    expect(find.text('Chưa nhận kit'), findsOneWidget);
+    expect(find.text('Xác nhận đã nhận kit'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QR lookup reveals the runner and staff controls the next scan', (
+    tester,
+  ) async {
+    final repo = FakeRepository();
+    final c = await openCheckIn(tester, repo);
+
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, '000123');
+    expect(find.text('BIB 000123 · Nguyễn An').hitTestable(), findsOneWidget);
+    expect(repo.checkInCalls, 0);
+
+    await tapVisible(tester, 'Huỷ');
+    expect(c.preview, isNull);
+    expect(c.entries.single.checkedIn, isFalse);
+    expect(repo.checkInCalls, 0);
+
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, '000123');
+    await tapVisible(tester, 'Xác nhận check-in');
+    expect(find.text('Check-in thành công').hitTestable(), findsOneWidget);
+    expect(repo.checkInCalls, 1);
+
+    repo.duplicate = true;
+    await tapVisible(tester, 'Quét vé tiếp theo');
+    await readQr(tester, '000123');
+    expect(find.text('Đã check-in trước đó'), findsOneWidget);
+    expect(find.textContaining('22/10/2026'), findsWidgets);
+    expect(find.text('Xác nhận đã nhận kit'), findsWidgets);
+    await tapVisible(tester, 'Quét vé tiếp theo');
+    expect(find.byType(MobileScanner), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Đã check-in trước đó'), findsOneWidget);
+    expect(repo.checkInCalls, 1);
+  });
+
+  testWidgets('Wrong-event QR can retry or focus manual lookup', (
+    tester,
+  ) async {
+    await openCheckIn(tester, FakeRepository());
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, '{"event_id":"event-2","bib":"000123"}');
+    expect(
+      find.text('QR không thuộc giải đang check-in.').hitTestable(),
+      findsOneWidget,
+    );
+    await tapVisible(tester, 'Quét lại');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tapVisible(tester, 'Quét lại');
+    expect(find.textContaining('cấp quyền camera'), findsOneWidget);
+    await tapVisible(tester, 'Nhập BIB / CCCD');
+    final bib = find.widgetWithText(TextField, 'Số BIB');
+    expect(tester.widget<TextField>(bib).focusNode!.hasFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tapVisible(tester, 'CCCD');
+    expect(
+      find.widgetWithText(TextField, 'Số CCCD của runner'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('An offline QR stays pending and can be scanned again', (
+    tester,
+  ) async {
+    final repo = OfflineRepositoryFixture();
+    final c = await openCheckIn(tester, repo);
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, '000123');
+    await tapVisible(tester, 'Xác nhận check-in');
+    expect(find.text('Đã lưu trên máy · Chờ đồng bộ'), findsOneWidget);
+    expect(c.entries.single.checkedIn, isFalse);
+
+    await tapVisible(tester, 'Quét vé tiếp theo');
+    await readQr(tester, '000123');
+    expect(find.text('Đã lưu trước đó · Chờ đồng bộ'), findsOneWidget);
+    expect(find.text('Xác nhận check-in'), findsNothing);
+    expect(find.text('Quét vé tiếp theo'), findsOneWidget);
+    expect(c.pending.single.bib, '000123');
+    expect(repo.checkInCalls, 1);
+  });
+
   for (final width in [375.0, 768.0]) {
     testWidgets(
       'Group sheet at width $width selects one runner and has no pickup proxy inputs',
@@ -209,7 +474,7 @@ void main() {
           '000124',
         );
         expect(repo.checkInCalls, 0);
-        final verify = find.text('Verify check-in');
+        final verify = find.text('Xác nhận check-in');
         await tester.ensureVisible(verify);
         await tester.pumpAndSettle();
         await tester.tap(verify);
@@ -375,14 +640,14 @@ void main() {
       await tester.tap(find.text('Tra cứu'));
       await tester.pumpAndSettle();
       expect(find.textContaining('CCCD: 079123456789'), findsOneWidget);
-      expect(find.textContaining('BIB: 000123'), findsOneWidget);
+      expect(find.text('BIB 000123 · Nguyễn An'), findsOneWidget);
       expect(repository.checkInCalls, 0);
       expect(repository.kitConfirmCalls, 0);
       expect(find.text('Xác nhận đã nhận kit'), findsNothing);
       expect(controller.entries.single.checkedIn, false);
-      await tester.ensureVisible(find.text('Verify check-in'));
+      await tester.ensureVisible(find.text('Xác nhận check-in'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Verify check-in'));
+      await tester.tap(find.text('Xác nhận check-in'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Check-in thành công'), findsOneWidget);
       expect(repository.checkInCalls, 1);
@@ -408,11 +673,60 @@ void main() {
       await tester.tap(find.text('Tra cứu'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Đã check-in trước đó'), findsOneWidget);
-      expect(find.text('Verify check-in'), findsNothing);
+      expect(find.text('Xác nhận check-in'), findsNothing);
       expect(repository.checkInCalls, 1);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       controller.dispose();
+    },
+  );
+  testWidgets(
+    'Direct kit pickup on a narrow phone has no proxy option and does not check in',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 800);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final repo = ClaimRepositoryFixture();
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      await c.submit('000123', fromQr: false);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: Scaffold(body: CheckInScreen(controller: c)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận VĐV có mặt'), findsNothing);
+      final button = find.text('Phát kit cho VĐV').first;
+      await tester.ensureVisible(button);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.text('Người khác nhận kit hộ'), findsNothing);
+      expect(find.text('Họ tên người nhận hộ'), findsNothing);
+      expect(find.text('CCCD / hộ chiếu người nhận hộ'), findsNothing);
+      expect(find.byType(SwitchListTile), findsNothing);
+      expect(
+        find.text(
+          'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
+        ),
+        findsOneWidget,
+      );
+      final confirm = find.widgetWithText(FilledButton, 'Xác nhận phát kit');
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(repo.handover, isEmpty);
+      expect(repo.kitConfirmCalls, 1);
+      expect(repo.checkInCalls, 0);
+      expect(c.preview!.checkedIn, isFalse);
+      expect(c.preview!.kitCollected, isTrue);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
     },
   );
 }

@@ -12,6 +12,7 @@ class StaffScannerPage extends StatefulWidget {
   final String eventName;
   final String guidance;
   final String? backLabel;
+  final VoidCallback? onBack;
   final bool busy;
   final String? error;
   final ValueChanged<BarcodeCapture> onDetect;
@@ -23,6 +24,7 @@ class StaffScannerPage extends StatefulWidget {
     required this.guidance,
     required this.onDetect,
     this.backLabel,
+    this.onBack,
     this.busy = false,
     this.error,
   });
@@ -160,7 +162,7 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
               ),
             if (widget.backLabel case final label?)
               TextButton(
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
                 style: TextButton.styleFrom(foregroundColor: Colors.white),
                 child: Text(label),
               ),

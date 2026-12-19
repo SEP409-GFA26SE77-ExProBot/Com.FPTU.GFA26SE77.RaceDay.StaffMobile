@@ -83,10 +83,18 @@ class CheckInRepositoryImpl implements CheckInRepository {
   }
 
   @override
-  Future<DateTime> confirmKit(String eventId, String registrationId) async {
+  Future<DateTime> confirmKit(
+    String eventId,
+    String registrationId, {
+    Json? handover,
+  }) async {
     final Json data;
     try {
-      data = await remote.confirmKit(eventId, registrationId);
+      data = await remote.confirmKit(
+        eventId,
+        registrationId,
+        handover: handover,
+      );
     } on NetworkException {
       throw AppException('Xác nhận nhận kit cần kết nối mạng.');
     }
@@ -151,6 +159,11 @@ class CheckInRepositoryImpl implements CheckInRepository {
   }
 
   CheckInEntry _offlineEntry(CheckInInput input) {
+    if (input.requiresOnlinePresence) {
+      throw AppException(
+        'Vé nhận qua email cần kết nối mạng để xác nhận có mặt.',
+      );
+    }
     final active = (local.read('assignments') ?? []).any(
       (a) => a['eventId'] == input.eventId && a['status'] == 'active',
     );
@@ -159,9 +172,6 @@ class CheckInRepositoryImpl implements CheckInRepository {
       throw AppException(
         'Check-in bằng CCCD cần kết nối mạng. Khi mất mạng, hãy quét QR hoặc nhập BIB.',
       );
-    }
-    if (input.hasProxy) {
-      throw AppException('Nhận hộ cần kết nối mạng để ghi CCCD người nhận.');
     }
     final bib = input.offlineBib;
     if (bib == null) {
@@ -181,6 +191,11 @@ class CheckInRepositoryImpl implements CheckInRepository {
       );
     }
     final row = matches.first;
+    if (row.requiresTicketClaim) {
+      throw AppException(
+        'Vé nhận qua email cần kết nối mạng để xác nhận có mặt.',
+      );
+    }
     if (row.status != 'confirmed') {
       throw AppException('Chỉ runner đã được duyệt mới được check-in.');
     }
