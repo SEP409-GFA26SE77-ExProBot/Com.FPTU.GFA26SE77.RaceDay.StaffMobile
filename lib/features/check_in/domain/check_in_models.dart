@@ -67,6 +67,19 @@ class CheckInEntry {
   /// Runner bấm «Chưa nhận kit» sau khi staff xác nhận.
   DateTime? get kitNotReceivedReportedAt =>
       DateTime.tryParse(data['kitNotReceivedReportedAtUtc']?.toString() ?? '');
+
+  static final _kmInLabel = RegExp(
+    r'(\d+(?:[.,]\d+)?)\s*km\b',
+    caseSensitive: false,
+  );
+  double? get distanceKm {
+    final value = data['distanceKm'];
+    if (value is num) return value.toDouble();
+    // Older cached rows can contain only a display label.
+    final km = _kmInLabel.firstMatch(distanceLabel)?.group(1);
+    return km == null ? null : double.tryParse(km.replaceAll(',', '.'));
+  }
+
   String get distanceLabel =>
       data['distanceLabel'] as String? ??
       (data['distanceKm'] != null

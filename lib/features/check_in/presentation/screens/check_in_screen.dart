@@ -7,7 +7,15 @@ import '../../domain/check_in_models.dart';
 import '../controller/check_in_controller.dart';
 import 'qr_scanner_screen.dart';
 
-enum EntryFilter { all, checkedIn, waiting, noKit, pending }
+enum EntryFilter {
+  all('Tất cả'),
+  checkedIn('Đã check-in'),
+  waiting('Chưa check-in'),
+  pending('Chờ đồng bộ');
+
+  const EntryFilter(this.label);
+  final String label;
+}
 
 class CheckInScreen extends StatefulWidget {
   final CheckInController controller;
@@ -20,6 +28,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _bib = TextEditingController();
   final _search = TextEditingController();
   EntryFilter _filter = EntryFilter.all;
+  double? _distanceKm;
   bool _scanning = false;
   bool _byIdNumber = false;
   final _scroll = ScrollController();
@@ -233,6 +242,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
           .toList();
       final byId = {for (final p in pending) p.registrationId: p};
       final confirmed = c.entries.where((e) => e.checkedIn).length;
+      final distances =
+          c.entries.map((row) => row.distanceKm).nonNulls.toSet().toList()
+            ..sort();
+      final distance = distances.contains(_distanceKm) ? _distanceKm : null;
       final query = _search.text.trim().toLowerCase();
       final entries = c.entries.where((row) {
         final queued = byId[row.registrationId];
@@ -240,10 +253,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
           EntryFilter.all => true,
           EntryFilter.checkedIn => row.checkedIn,
           EntryFilter.waiting => !row.checkedIn && queued == null,
-          EntryFilter.noKit => !row.kitCollected,
-          EntryFilter.pending => queued != null,
+          EntryFilter.pending => !row.checkedIn && queued != null,
         };
         return matchesFilter &&
+            (distance == null || row.distanceKm == distance) &&
             ('${row.fullName} ${row.bibNumber}'.toLowerCase().contains(query));
       }).toList();
       final enabled = _canScan && c.preview == null;
@@ -431,7 +444,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             ),
             const SizedBox(height: 16),
             StaffSection(
-              title: 'Danh sách runner (${c.entries.length})',
+              title: 'Danh sách runner (${entries.length}/${c.entries.length})',
               children: [
                 TextField(
                   controller: _search,
@@ -442,23 +455,39 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  children: [
+                DropdownButtonFormField<EntryFilter>(
+                  initialValue: _filter,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Trạng thái check-in',
+                  ),
+                  items: [
                     for (final filter in EntryFilter.values)
-                      ChoiceChip(
-                        label: Text(switch (filter) {
-                          EntryFilter.all => 'Tất cả',
-                          EntryFilter.checkedIn => 'Đã check-in',
-                          EntryFilter.waiting => 'Chưa check-in',
-                          EntryFilter.noKit => 'Chưa nhận kit',
-                          EntryFilter.pending => 'Chờ đồng bộ',
-                        }),
-                        selected: _filter == filter,
-                        onSelected: (_) => setState(() => _filter = filter),
+                      DropdownMenuItem(
+                        value: filter,
+                        child: Text(filter.label),
                       ),
                   ],
+                  onChanged: (filter) =>
+                      setState(() => _filter = filter ?? EntryFilter.all),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<double>(
+                  initialValue: distance,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Cự ly'),
+                  hint: const Text('Tất cả cự ly'),
+                  items: [
+                    const DropdownMenuItem(child: Text('Tất cả cự ly')),
+                    for (final km in distances)
+                      DropdownMenuItem(
+                        value: km,
+                        child: Text(
+                          '${NumberFormat('0.###', 'vi').format(km)} km',
+                        ),
+                      ),
+                  ],
+                  onChanged: (km) => setState(() => _distanceKm = km),
                 ),
               ],
             ),
@@ -830,9 +859,22 @@ class _CheckInScreenState extends State<CheckInScreen> {
               style: const TextStyle(color: AppColors.textMuted),
             ),
             const SizedBox(height: 10),
-            StaffTag(
-              row.status == 'confirmed' ? label : row.registrationStatusLabel,
-              color: color,
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              children: [
+                StaffTag(
+                  row.status == 'confirmed'
+                      ? label
+                      : row.registrationStatusLabel,
+                  color: color,
+                ),
+                if (!inGroup && row.status == 'confirmed' && !row.kitCollected)
+                  const StaffTag(
+                    'Chưa nhận kit',
+                    color: AppColors.textSecondary,
+                  ),
+              ],
             ),
             if (inGroup &&
                 row.status == 'confirmed' &&

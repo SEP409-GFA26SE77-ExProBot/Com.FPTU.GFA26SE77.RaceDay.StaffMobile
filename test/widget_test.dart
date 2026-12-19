@@ -212,6 +212,38 @@ class OfflineRepositoryFixture extends FakeRepository {
   Future<List<PendingCheckIn>> pending() async => [?queued];
 }
 
+class FilteredRosterFixture extends FakeRepository {
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async => Loaded([
+    for (final (bib, name, km, label, checkedIn) in [
+      ('00101', 'An đã đến', 10, 'Road · 10K', true),
+      ('00102', 'Bình chưa tới', null, 'Road · 10 KM', false),
+      ('00103', 'Chi chờ mạng', 10, 'Trail · Ngắn', false),
+      ('00104', 'Dũng chạy dài', 21.1, 'Trail · Dài', false),
+      ('00105', 'Em chưa có cự ly', null, null, false),
+    ])
+      CheckInEntry({
+        'registrationId': bib,
+        'bibNumber': bib,
+        'fullName': name,
+        'status': 'confirmed',
+        'checkedIn': checkedIn,
+        'distanceKm': km,
+        'distanceLabel': label,
+      }),
+  ]);
+
+  @override
+  Future<List<PendingCheckIn>> pending() async => [
+    PendingCheckIn({
+      'eventId': 'event-1',
+      'registrationId': '00103',
+      'bib': '00103',
+      'fullName': 'Chi chờ mạng',
+    }),
+  ];
+}
+
 Future<CheckInController> openCheckIn(
   WidgetTester tester,
   FakeRepository repository,
@@ -262,6 +294,57 @@ Future<void> readQr(WidgetTester tester, String raw) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets('Roster combines check-in status, distance and BIB search', (
+    tester,
+  ) async {
+    await openCheckIn(tester, FilteredRosterFixture());
+    tester.view.physicalSize = const Size(320, 1000);
+    await tester.pumpAndSettle();
+
+    Future<void> choose<T>(String label) async {
+      final field = find.byType(DropdownButtonFormField<T>);
+      await tester.ensureVisible(field);
+      await tester.pumpAndSettle();
+      await tester.tap(field);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose<double>('10 km');
+    expect(find.text('Danh sách runner (3/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Chưa check-in');
+    expect(find.text('Danh sách runner (1/5)'), findsOneWidget);
+    expect(find.text('Bình chưa tới'), findsOneWidget);
+    expect(find.text('Chi chờ mạng'), findsNothing);
+
+    final search = find.widgetWithText(TextField, 'Tìm theo tên hoặc BIB');
+    await tester.ensureVisible(search);
+    await tester.enterText(search, '00104');
+    await tester.pumpAndSettle();
+    expect(find.text('Danh sách runner (0/5)'), findsOneWidget);
+    expect(find.text('Không có runner phù hợp.'), findsOneWidget);
+    await choose<double>('21,1 km');
+    expect(find.text('Dũng chạy dài'), findsOneWidget);
+
+    await tester.ensureVisible(search);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
+    await choose<double>('Tất cả cự ly');
+    expect(find.text('Danh sách runner (3/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Chờ đồng bộ');
+    expect(find.text('Chi chờ mạng'), findsOneWidget);
+    expect(find.text('Danh sách runner (1/5)'), findsOneWidget);
+
+    await choose<EntryFilter>('Đã check-in');
+    expect(find.text('An đã đến'), findsOneWidget);
+    expect(find.text('Chưa nhận kit'), findsOneWidget);
+    expect(find.text('Xác nhận đã nhận kit'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('QR lookup reveals the runner and staff controls the next scan', (
     tester,
   ) async {
