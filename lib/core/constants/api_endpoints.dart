@@ -31,8 +31,12 @@ class ApiEndpoints {
   ).replace(queryParameters: {'bibNumber': bib, 'distanceId': distanceId}).toString();
 
   /// Bước 2 sau check-in: staff xác nhận đã trao kit (giống UserWeb/admin-fe).
-  static String confirmKit(String eventId, String registrationId) => Uri.parse(
-    '$baseUrl/api/v1/event/check-in/${Uri.encodeComponent(registrationId)}/kit',
+  static String confirmKit(
+    String eventId,
+    String registrationId, {
+    bool withPhoto = false,
+  }) => Uri.parse(
+    '$baseUrl/api/v1/event/check-in/${Uri.encodeComponent(registrationId)}/kit${withPhoto ? '/photo' : ''}',
   ).replace(queryParameters: {'eventId': eventId}).toString();
   static String positioning(String eventId, String resource) =>
       '$baseUrl/api/v1/positioning/events/${Uri.encodeComponent(eventId)}/$resource';
