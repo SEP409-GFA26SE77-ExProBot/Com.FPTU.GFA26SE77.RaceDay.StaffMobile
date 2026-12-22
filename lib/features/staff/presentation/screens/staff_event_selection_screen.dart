@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
+import '../../../check_in/domain/check_in_models.dart';
 import '../../../check_in/presentation/controller/check_in_controller.dart';
 import '../../domain/staff_assignment_schedule.dart';
 
@@ -12,30 +13,80 @@ class StaffEventSelectionScreen extends StatelessWidget {
   const StaffEventSelectionScreen({super.key, required this.controller});
 
   @override
-  Widget build(BuildContext context) => RefreshIndicator(
+  Widget build(BuildContext context) => StaffEventSelection(
+    assignments: controller.assignments,
+    busy: controller.busy,
+    offline: controller.offline,
+    error: controller.error,
+    selectionNotice: controller.selectionNotice,
+    subtitle: 'Chọn giải để bắt đầu check-in runner.',
+    emptyMessage:
+        'Chưa có phân công Staff. Liên hệ ban tổ chức để được phân công check-in.',
+    buttonLabel: 'Vào check-in',
+    buttonIcon: Icons.how_to_reg_outlined,
     onRefresh: controller.refresh,
+    onSelect: controller.select,
+  );
+}
+
+class StaffEventSelection extends StatelessWidget {
+  final List<StaffAssignment> assignments;
+  final bool busy;
+  final bool offline;
+  final String? error;
+  final String? selectionNotice;
+  final String subtitle;
+  final String emptyMessage;
+  final String buttonLabel;
+  final IconData buttonIcon;
+  final Future<void> Function() onRefresh;
+  final VoidCallback? onRetry;
+  final ValueChanged<StaffAssignment> onSelect;
+
+  const StaffEventSelection({
+    super.key,
+    required this.assignments,
+    required this.busy,
+    required this.error,
+    required this.selectionNotice,
+    required this.subtitle,
+    required this.emptyMessage,
+    required this.buttonLabel,
+    required this.buttonIcon,
+    required this.onRefresh,
+    required this.onSelect,
+    this.offline = false,
+    this.onRetry,
+  });
+
+  @override
+  Widget build(BuildContext context) => RefreshIndicator(
+    onRefresh: onRefresh,
     child: StaffContent(
       physics: const AlwaysScrollableScrollPhysics(),
       children: [
-        const StaffHeader(
+        StaffHeader(
           icon: Icons.event_outlined,
           title: 'Giải được phân công',
-          subtitle: 'Chọn giải để bắt đầu check-in runner.',
+          subtitle: subtitle,
         ),
         const SizedBox(height: 16),
-        if (controller.busy) ...[
+        if (busy) ...[
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
         ],
-        if (controller.error case final error?) ...[
+        if (error case final error?) ...[
           StatusPanel(
             message: error,
             color: AppColors.error,
             icon: Icons.error_outline,
+            action: onRetry == null
+                ? null
+                : TextButton(onPressed: onRetry, child: const Text('Thử lại')),
           ),
           const SizedBox(height: 12),
         ],
-        if (controller.offline) ...[
+        if (offline) ...[
           const StatusPanel(
             message:
                 'Mất kết nối. Đang hiển thị các phân công đã lưu trên máy.',
@@ -43,22 +94,17 @@ class StaffEventSelectionScreen extends StatelessWidget {
           ),
           const SizedBox(height: 12),
         ],
-        if (controller.selectionNotice case final notice?) ...[
+        if (selectionNotice case final notice?) ...[
           StatusPanel(message: notice, icon: Icons.event_busy_outlined),
           const SizedBox(height: 12),
         ],
-        if (!controller.busy &&
-            controller.error == null &&
-            controller.assignments.isEmpty)
-          const StatusPanel(
-            message:
-                'Chưa có phân công Staff. Liên hệ ban tổ chức để được phân công check-in.',
+        if (!busy && error == null && assignments.isEmpty)
+          StatusPanel(
+            message: emptyMessage,
             icon: Icons.assignment_ind_outlined,
           ),
         for (final phase in staffPhaseLabels.entries) ...[
-          if (controller.assignments.any(
-            (a) => staffAssignmentPhase(a) == phase.key,
-          ))
+          if (assignments.any((a) => staffAssignmentPhase(a) == phase.key))
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: Text(
@@ -68,7 +114,7 @@ class StaffEventSelectionScreen extends StatelessWidget {
                 ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
               ),
             ),
-          for (final assignment in controller.assignments.where(
+          for (final assignment in assignments.where(
             (a) => staffAssignmentPhase(a) == phase.key,
           ))
             Padding(
@@ -114,11 +160,11 @@ class StaffEventSelectionScreen extends StatelessWidget {
                     ),
                   const SizedBox(height: 12),
                   FilledButton.icon(
-                    onPressed: controller.busy || controller.error != null
+                    onPressed: busy || error != null
                         ? null
-                        : () => controller.select(assignment),
-                    icon: const Icon(Icons.how_to_reg_outlined),
-                    label: const Text('Vào check-in'),
+                        : () => onSelect(assignment),
+                    icon: Icon(buttonIcon),
+                    label: Text(buttonLabel),
                   ),
                 ],
               ),

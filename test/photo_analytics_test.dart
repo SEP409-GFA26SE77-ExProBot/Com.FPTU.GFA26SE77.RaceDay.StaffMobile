@@ -101,6 +101,13 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(requests.map((r) => r.url.path), ['/api/v1/event/staff/me']);
+    expect(find.text('Giải được phân công'), findsOneWidget);
+    expect(find.text('Thống kê ảnh'), findsNothing);
+    expect(find.text('Staff only'), findsNothing);
+    expect(find.text('Inactive event'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, 'Xem thống kê').first);
+    await tester.pumpAndSettle();
     expect(find.text('Thử lại'), findsOneWidget);
     expect(find.text('Tổng số ảnh'), findsNothing);
 
