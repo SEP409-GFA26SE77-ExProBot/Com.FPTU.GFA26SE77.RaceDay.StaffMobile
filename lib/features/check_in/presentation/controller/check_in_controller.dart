@@ -275,7 +275,7 @@ class CheckInController extends ChangeNotifier {
       notifyListeners();
       return null;
     }
-    return _send(input.withPresence(preview!.requiresTicketClaim));
+    return _send(input);
   }
 
   void cancelPreview() {
@@ -307,7 +307,7 @@ class CheckInController extends ChangeNotifier {
   /// registrationId đang gửi «Xác nhận đã nhận kit».
   String? kitBusy;
 
-  /// Xác nhận trao kit qua mạng; vé mới nhận kit độc lập với xác nhận có mặt.
+  /// Xác nhận trao kit qua mạng sau khi check-in đã được máy chủ ghi nhận.
   Future<bool> confirmKit(
     String registrationId, {
     String? outsideWindowReason,
@@ -315,6 +315,16 @@ class CheckInController extends ChangeNotifier {
   }) async {
     final eventId = selected?.eventId;
     if (eventId == null || kitBusy != null || _disposed) return false;
+    final runner = preview?.registrationId == registrationId
+        ? preview
+        : [...entries, ...groupMembers]
+              .where((row) => row.registrationId == registrationId)
+              .firstOrNull;
+    if (runner == null || !runner.checkedIn || runner.status == 'pending_sync') {
+      error = 'VĐV cần check-in và đồng bộ trước khi nhận kit.';
+      notifyListeners();
+      return false;
+    }
     kitBusy = registrationId;
     error = null;
     notifyListeners();
