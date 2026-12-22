@@ -630,7 +630,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             message: 'VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.',
             icon: Icons.info_outline,
           ),
-        if (preview.requiresTicketClaim || preview.checkedIn || pendingSync)
+        if (preview.checkedIn || pendingSync)
           _kitAction(preview, pendingSync: pendingSync),
         if (!preview.checkedIn &&
             !(pendingSync && preview.fromCache) &&
@@ -640,9 +640,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             onPressed: _canScan ? _verify : null,
             icon: const Icon(Icons.verified_outlined),
             label: Text(
-              preview.requiresTicketClaim
-                  ? 'Xác nhận VĐV có mặt'
-                  : 'Xác nhận check-in',
+              'Xác nhận check-in',
             ),
           ),
         if (preview.checkedIn || pendingSync) _scanNext(),
@@ -660,7 +658,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     label: const Text('Quét vé tiếp theo'),
   );
 
-  /// Vé mới nhận kit độc lập với có mặt; giữ bước nhận kit cũ cho vé legacy.
+  /// Phát kit sau khi check-in đã được máy chủ ghi nhận.
   Widget _kitAction(CheckInEntry row, {required bool pendingSync}) {
     if (pendingSync) {
       return const Text(
@@ -668,7 +666,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         style: TextStyle(fontSize: 12, color: AppColors.primaryDark),
       );
     }
-    if (!row.requiresTicketClaim && !row.checkedIn) {
+    if (!row.checkedIn) {
       return const SizedBox.shrink();
     }
     if (row.kitCollected) {
@@ -691,7 +689,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
               )
             : const Icon(Icons.inventory_2_outlined),
         label: Text(
-          row.requiresTicketClaim ? 'Phát kit cho VĐV' : 'Xác nhận đã nhận kit',
+          'Xác nhận đã nhận kit',
         ),
       ),
     );

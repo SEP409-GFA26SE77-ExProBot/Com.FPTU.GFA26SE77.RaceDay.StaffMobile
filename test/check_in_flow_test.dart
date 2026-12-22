@@ -866,7 +866,7 @@ void main() {
   );
 
   test(
-    'New group confirms only three actual attendees out of five collected kits',
+    'Email group checks in each member before confirming their kit',
     () async {
       final members = List.generate(
         5,
@@ -877,20 +877,26 @@ void main() {
           'groupId': 'group-1',
           'requiresTicketClaim': true,
           'canConfirmPresence': true,
-          'kitCollectedAtUtc': '2026-12-18T01:00:00Z',
         },
       );
       final posts = <http.Request>[];
       final repo = repository((r) {
         if (r.url.path.endsWith('/staff/me')) return response([assignment]);
         if (r.url.path.endsWith('/check-ins')) return response(members);
+        if (r.url.path.endsWith('/kit')) {
+          final id = r.url.pathSegments[r.url.pathSegments.length - 2];
+          final row = members.firstWhere((m) => m['registrationId'] == id);
+          expect(row['checkedIn'], isTrue);
+          row['kitCollectedAtUtc'] = '2026-12-18T02:01:00Z';
+          return response({'kitCollectedAtUtc': row['kitCollectedAtUtc']});
+        }
         final body = jsonDecode(r.body) as Map;
         final row = members.firstWhere((m) => m['bibNumber'] == body['bib']);
         if (r.url.path.endsWith('/preview')) {
           return response({...row, 'eventId': eventId});
         }
         posts.add(r);
-        expect(body['confirmPresence'], isTrue);
+        expect(body.containsKey('confirmPresence'), isFalse);
         expect(body.containsKey('proxyName'), isFalse);
         expect(body.containsKey('proxyIdNumber'), isFalse);
         row['checkedIn'] = true;
@@ -904,16 +910,17 @@ void main() {
         await c.submit('00012$i', fromQr: false);
         expect(c.preview!.checkedIn, isFalse);
         await c.verify();
+        expect(await c.confirmKit('registration-$i'), isTrue);
       }
       expect(posts, hasLength(3));
       expect(c.groupMembers.where((m) => m.checkedIn), hasLength(3));
-      expect(c.groupMembers.where((m) => m.kitCollected), hasLength(5));
+      expect(c.groupMembers.where((m) => m.kitCollected), hasLength(3));
       expect(c.groupMembers.skip(3).every((m) => !m.checkedIn), isTrue);
       c.dispose();
     },
   );
 
-  test('Direct kit pickup before claiming does not confirm presence', () async {
+  test('Email ticket cannot receive a kit before claiming and check-in', () async {
     final posts = <http.Request>[];
     final newRow = <String, dynamic>{
       ...runner,
@@ -940,13 +947,10 @@ void main() {
         'registration-1',
         outsideWindowReason: 'BTC cho phép nhận sớm',
       ),
-      isTrue,
+      isFalse,
     );
-    expect(posts.single.url.path, endsWith('/registration-1/kit'));
-    expect(jsonDecode(posts.single.body), {
-      'outsideWindowReason': 'BTC cho phép nhận sớm',
-    });
-    expect(c.preview!.kitCollected, isTrue);
+    expect(posts, isEmpty);
+    expect(c.preview!.kitCollected, isFalse);
     expect(c.preview!.checkedIn, isFalse);
     expect(c.entries.single.checkedIn, isFalse);
     expect(local.read('list_$eventId')!.single['checkedIn'], isFalse);
