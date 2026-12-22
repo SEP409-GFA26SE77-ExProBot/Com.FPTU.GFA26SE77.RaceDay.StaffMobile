@@ -586,6 +586,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Staff can open their profile before and after selecting an event',
+    (tester) async {
+      tester.view.physicalSize = const Size(350, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = FakeRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: StaffScreen(
+            user: const UserEntity(
+              username: 'demo.staff',
+              fullName: 'Nguyễn An',
+              email: 'staff@example.test',
+              role: 'Race-staff',
+              token: 'demo-token',
+            ),
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> openProfile() async {
+        await tester.tap(find.byTooltip('Mở menu RaceDay'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, 'Thông tin nhân sự');
+      }
+
+      await openProfile();
+      expect(find.text('Nguyễn An'), findsOneWidget);
+      expect(find.text('demo.staff'), findsOneWidget);
+      expect(find.text('staff@example.test'), findsOneWidget);
+      expect(find.text('Nhân sự giải chạy'), findsOneWidget);
+      expect(find.text('Chưa chọn giải'), findsOneWidget);
+      expect(find.text('demo-token'), findsNothing);
+      expect(repository.loadedEventIds, isEmpty);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tapVisible(tester, 'Vào check-in');
+      await openProfile();
+      await tester.ensureVisible(find.text('Quầy 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('RaceDay Marathon'), findsOneWidget);
+      expect(find.text('Quầy 1'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Quét QR vé runner'), findsOneWidget);
+      expect(repository.loadedEventIds, ['event-1']);
+    },
+  );
+
   testWidgets('Even one assignment requires choosing the event', (
     tester,
   ) async {

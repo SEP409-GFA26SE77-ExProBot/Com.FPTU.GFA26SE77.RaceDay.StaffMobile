@@ -131,8 +131,7 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     final selected = _selected;
     return WorkspaceScaffold(
       title: 'Photographer',
-      accountName: widget.user.fullName ?? widget.user.username,
-      positioningToken: widget.user.token,
+      user: widget.user,
       assignments: _assignments,
       selectedEventId: selected?.eventId,
       onRefresh: _loading ? null : _load,
