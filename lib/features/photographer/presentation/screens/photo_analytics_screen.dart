@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/status_panel.dart';
@@ -9,8 +8,8 @@ import '../../../authentication/data/repositories/auth_repository_impl.dart';
 import '../../../authentication/domain/entities/user_entity.dart';
 import '../../../authentication/presentation/screens/login_screen.dart';
 import '../../../check_in/domain/check_in_models.dart';
-import '../../../staff/data/staff_event_selection_store.dart';
 import '../../../staff/domain/staff_assignment_schedule.dart';
+import '../../../staff/presentation/screens/staff_event_selection_screen.dart';
 import '../../data/datasources/photo_analytics_remote_data_source.dart';
 import '../../domain/photo_analytics.dart';
 
@@ -36,8 +35,6 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
   bool _loading = false;
   String? _error;
   String? _selectionNotice;
-  StaffEventSelectionStore? _selectionStore;
-  bool _selectionLoaded = false;
 
   @override
   void initState() {
@@ -63,50 +60,39 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
       _loading = true;
       _error = null;
       _stats = null;
+      _selectionNotice = null;
       if (selection != null) _selected = selection;
     });
     var assignmentsLoaded = selection != null;
     try {
-      _selectionStore ??= StaffEventSelectionStore(
-        await SharedPreferences.getInstance(),
-        widget.user.id ?? widget.user.username,
-      );
-      if (!mounted) return;
       if (selection == null) {
         final assignments = sortStaffAssignments(
           await widget.remote.assignments(),
         );
         if (!mounted) return;
         assignmentsLoaded = true;
-        final selectedId =
-            _selected?.eventId ??
-            (!_selectionLoaded ? _selectionStore!.eventId : null);
+        final selectedId = _selected?.eventId;
         setState(() {
           _assignments = assignments;
-          _selected = selectedId == null
-              ? (!_selectionLoaded ? assignments.firstOrNull : null)
-              : assignments.where((a) => a.eventId == selectedId).firstOrNull;
-          _selectionNotice = selectedId != null && _selected == null
-              ? 'Giải đã chọn không còn được phân công. Vui lòng chọn lại trong menu.'
-              : null;
+          if (selectedId != null) {
+            _selected = assignments
+                .where((a) => a.eventId == selectedId)
+                .firstOrNull;
+            if (_selected == null) {
+              _selectionNotice =
+                  'Giải đã chọn không còn được phân công. Vui lòng chọn giải khác.';
+            }
+          }
         });
-        _selectionLoaded = true;
-        if (selectedId != null && _selected == null) {
-          await _selectionStore!.clear();
-        }
       }
       final eventId = _selected?.eventId;
       if (eventId != null) {
-        _selectionNotice = null;
-        await _selectionStore!.save(eventId);
-        if (!mounted) return;
         _stats = await widget.remote.load(eventId);
       }
     } catch (error) {
       if (!assignmentsLoaded) {
         _selected = null;
         _assignments = [];
-        _selectionLoaded = false;
       }
       _error = error is AppException
           ? error.message
@@ -114,6 +100,15 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _clearSelection() {
+    if (_loading) return;
+    setState(() {
+      _selected = null;
+      _stats = null;
+      _error = null;
+    });
   }
 
   Future<void> _logout() async {
@@ -127,109 +122,119 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final stats = _stats;
     final selected = _selected;
-    return WorkspaceScaffold(
-      title: 'Photographer',
-      accountName: widget.user.fullName ?? widget.user.username,
-      positioningToken: widget.user.token,
-      assignments: _assignments,
-      selectedEventId: selected?.eventId,
-      onRefresh: _loading ? null : _load,
-      onSelect: _loading ? null : (assignment) => _load(selection: assignment),
-      onLogout: _logout,
-      body: StaffContent(
-        children: [
-          StaffHeader(
-            icon: Icons.photo_camera_outlined,
-            title: 'Thống kê ảnh',
-            subtitle: selected == null
-                ? null
-                : '${selected.eventName}\n${staffAssignmentSchedule(selected)}',
+    void select(StaffAssignment assignment) => _load(selection: assignment);
+    return PopScope(
+      canPop: selected == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && selected != null) _clearSelection();
+      },
+      child: WorkspaceScaffold(
+        title: 'Photographer',
+        user: widget.user,
+        assignments: _assignments,
+        selectedEventId: selected?.eventId,
+        onRefresh: _loading ? null : _load,
+        onSelect: _loading ? null : select,
+        onChooseEvent: selected == null || _loading ? null : _clearSelection,
+        onLogout: _logout,
+        body: selected == null
+            ? StaffEventSelection(
+                assignments: _assignments,
+                busy: _loading,
+                error: _error,
+                selectionNotice: _selectionNotice,
+                subtitle: 'Chọn giải để xem thống kê ảnh.',
+                emptyMessage:
+                    'Chưa có phân công Photographer. Liên hệ ban tổ chức để được phân công chụp ảnh.',
+                buttonLabel: 'Xem thống kê',
+                buttonIcon: Icons.photo_camera_outlined,
+                onRefresh: _load,
+                onRetry: _load,
+                onSelect: select,
+              )
+            : _buildAnalytics(selected),
+      ),
+    );
+  }
+
+  Widget _buildAnalytics(StaffAssignment selected) {
+    final stats = _stats;
+    return StaffContent(
+      children: [
+        StaffHeader(
+          icon: Icons.photo_camera_outlined,
+          title: 'Thống kê ảnh',
+          subtitle:
+              '${selected.eventName}\n${staffAssignmentSchedule(selected)}',
+        ),
+        const SizedBox(height: 12),
+        if (_loading)
+          const LinearProgressIndicator()
+        else if (_error != null)
+          StatusPanel(
+            message: _error!,
+            color: AppColors.error,
+            icon: Icons.error_outline,
+            action: TextButton(onPressed: _load, child: const Text('Thử lại')),
+          )
+        else if (stats != null) ...[
+          StaffSection(
+            children: [
+              Row(
+                children: [
+                  const CircleAvatar(
+                    backgroundColor: AppColors.primaryLight,
+                    foregroundColor: AppColors.primaryDark,
+                    child: Icon(Icons.photo_library_outlined),
+                  ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'Tổng số ảnh',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${stats.total}',
+                    style: const TextStyle(
+                      fontSize: 26,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.primaryDark,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          if (_loading)
-            const LinearProgressIndicator()
-          else if (_error != null)
-            StatusPanel(
-              message: _error!,
-              color: AppColors.error,
-              icon: Icons.error_outline,
-              action: TextButton(
-                onPressed: _load,
-                child: const Text('Thử lại'),
+          _StatsCard(
+            title: 'Trạng thái ảnh',
+            rows: [
+              for (final bucket in PhotoBucket.values)
+                (bucket.label, '${stats.count(bucket)}'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _StatsCard(
+            title: 'Chất lượng OCR (ước lượng)',
+            rows: [
+              ('Số ảnh đã xử lý', '${stats.processed}'),
+              for (final bucket in [
+                PhotoBucket.matched,
+                PhotoBucket.review,
+                PhotoBucket.discarded,
+              ])
+                (bucket.label, '${stats.ocrRate(bucket).toStringAsFixed(1)}%'),
+              (
+                'Độ chính xác ước tính',
+                '${stats.estimatedPrecision.toStringAsFixed(1)}%',
               ),
-            )
-          else if (selected == null)
-            StatusPanel(
-              message:
-                  _selectionNotice ??
-                  (_assignments.isNotEmpty
-                      ? 'Chọn giải được phân công trong menu để xem thống kê.'
-                      : 'Chưa có phân công Photographer. Liên hệ ban tổ chức để được phân công chụp ảnh.'),
-              icon: Icons.photo_camera_outlined,
-            )
-          else if (stats != null) ...[
-            StaffSection(
-              children: [
-                Row(
-                  children: [
-                    const CircleAvatar(
-                      backgroundColor: AppColors.primaryLight,
-                      foregroundColor: AppColors.primaryDark,
-                      child: Icon(Icons.photo_library_outlined),
-                    ),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Text(
-                        'Tổng số ảnh',
-                        style: TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${stats.total}',
-                      style: const TextStyle(
-                        fontSize: 26,
-                        fontWeight: FontWeight.w800,
-                        color: AppColors.primaryDark,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _StatsCard(
-              title: 'Trạng thái ảnh',
-              rows: [
-                for (final bucket in PhotoBucket.values)
-                  (bucket.label, '${stats.count(bucket)}'),
-              ],
-            ),
-            const SizedBox(height: 12),
-            _StatsCard(
-              title: 'Chất lượng OCR (ước lượng)',
-              rows: [
-                ('Số ảnh đã xử lý', '${stats.processed}'),
-                for (final bucket in [
-                  PhotoBucket.matched,
-                  PhotoBucket.review,
-                  PhotoBucket.discarded,
-                ])
-                  (
-                    bucket.label,
-                    '${stats.ocrRate(bucket).toStringAsFixed(1)}%',
-                  ),
-                (
-                  'Độ chính xác ước tính',
-                  '${stats.estimatedPrecision.toStringAsFixed(1)}%',
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

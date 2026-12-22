@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
+import '../../features/authentication/domain/entities/user_entity.dart';
 import '../../features/check_in/domain/check_in_models.dart';
 import '../../features/check_in/domain/staff_assignment_order.dart';
 import '../../features/staff/domain/staff_assignment_schedule.dart'
     show staffAssignmentSchedule;
+import '../../features/staff/presentation/screens/staff_profile_screen.dart';
 import '../../features/positioning/presentation/position_tracking.dart';
 import '../../features/positioning/presentation/staff_check_in_scan_screen.dart';
 import '../../features/positioning/presentation/staff_report_screen.dart';
@@ -13,8 +15,7 @@ import 'status_panel.dart';
 
 class WorkspaceScaffold extends StatefulWidget {
   final String title;
-  final String accountName;
-  final String positioningToken;
+  final UserEntity user;
   final List<StaffAssignment> assignments;
   final String? selectedEventId;
   final ValueChanged<StaffAssignment>? onSelect;
@@ -28,8 +29,7 @@ class WorkspaceScaffold extends StatefulWidget {
   const WorkspaceScaffold({
     super.key,
     required this.title,
-    required this.accountName,
-    required this.positioningToken,
+    required this.user,
     required this.body,
     required this.onLogout,
     this.assignments = const [],
@@ -53,7 +53,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   @override
   void initState() {
     super.initState();
-    _tracking = PositionTracking(widget.positioningToken);
+    _tracking = PositionTracking(widget.user.token);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) _tracking.lifecycle(lifecycle);
     _tracking.selectEvent(widget.selectedEventId);
@@ -208,6 +208,15 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     );
   }
 
+  void _openProfile() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) =>
+            StaffProfileScreen(user: widget.user, assignment: _selected),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -231,7 +240,13 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
               children: [
                 Icon(Icons.menu_rounded, color: AppColors.textSecondary),
                 SizedBox(width: 10),
-                BrandLogo(),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: BrandLogo(),
+                  ),
+                ),
               ],
             ),
           ),
@@ -257,6 +272,28 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
             padding: const EdgeInsets.all(12),
             children: [
               _eventHeader(),
+              const SizedBox(height: 12),
+              Card(
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(Icons.badge_outlined),
+                  title: const Text('Thông tin nhân sự'),
+                  subtitle: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(widget.user.fullName ?? widget.user.username),
+                      Text(_selected?.roleLabel ?? widget.title),
+                    ],
+                  ),
+                  isThreeLine: true,
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Scaffold.of(context).closeDrawer();
+                    _openProfile();
+                  },
+                ),
+              ),
               const SizedBox(height: 12),
               if (widget.assignments.isNotEmpty)
                 StaffSection(
@@ -311,11 +348,6 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    ListTile(
-                      leading: const Icon(Icons.badge_outlined),
-                      title: Text(_selected?.roleLabel ?? widget.title),
-                      subtitle: Text(widget.accountName),
-                    ),
                     if (widget.onOpenAthletes != null) ...[
                       ListTile(
                         leading: const Icon(Icons.groups_outlined),

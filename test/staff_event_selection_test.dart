@@ -398,7 +398,7 @@ void main() {
   );
 
   testWidgets(
-    'photographer keeps saved choice across a failed assignment request and restores on retry',
+    'photographer chooses the only assignment after retry even with a saved choice',
     (tester) async {
       const user = UserEntity(
         id: 'photo',
@@ -421,10 +421,7 @@ void main() {
             return http.Response(
               jsonEncode(
                 r.url.path.endsWith('/staff/me')
-                    ? [
-                        assignment('A', role: 'photographer').data,
-                        assignment('B', role: 'photographer').data,
-                      ]
+                    ? [assignment('B', role: 'photographer').data]
                     : {'total': 1},
               ),
               fail ? 503 : 200,
@@ -439,7 +436,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(store.eventId, 'B');
       expect(
         tester
             .widget<WorkspaceScaffold>(find.byType(WorkspaceScaffold))
@@ -449,6 +445,11 @@ void main() {
       fail = false;
       paths.clear();
       await tester.tap(find.text('Thử lại'));
+      await tester.pumpAndSettle();
+      expect(paths, ['/api/v1/event/staff/me']);
+      expect(find.text('Giải B'), findsOneWidget);
+      expect(find.text('Thống kê ảnh'), findsNothing);
+      await tester.tap(find.text('Xem thống kê'));
       await tester.pumpAndSettle();
       expect(paths, hasLength(8));
       expect(paths.skip(1).every((p) => p.contains('/B/')), isTrue);
@@ -463,7 +464,7 @@ void main() {
   );
 
   testWidgets(
-    'photographer restores the correct account choice, switches consistently, and clears a revoked choice',
+    'photographer chooses each session and returns to the list when an assignment is revoked',
     (tester) async {
       const user = UserEntity(
         id: 'photo-1',
@@ -471,11 +472,6 @@ void main() {
         role: 'Photographer',
         token: 'test',
       );
-      final store = StaffEventSelectionStore(
-        await SharedPreferences.getInstance(),
-        user.id!,
-      );
-      await store.save('B');
       var rows = [
         assignment('A', phase: 'ongoing', role: 'photographer').data,
         assignment('B', role: 'photographer').data,
@@ -506,28 +502,23 @@ void main() {
       }
 
       await show();
+      expect(paths, ['/api/v1/event/staff/me']);
+      expect(find.text('Giải A'), findsOneWidget);
+      await tester.tap(find.text('Xem thống kê').first);
+      await tester.pumpAndSettle();
       expect(paths, hasLength(8));
-      expect(
-        tester
-            .widget<WorkspaceScaffold>(find.byType(WorkspaceScaffold))
-            .selectedEventId,
-        'B',
-      );
-      expect(paths.skip(1).every((p) => p.contains('/B/')), isTrue);
-      await tester.tap(find.byTooltip('Mở menu RaceDay'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Giải A'));
-      await tester.pumpAndSettle();
-      expect(store.eventId, 'A');
+      expect(paths.skip(1).every((p) => p.contains('/A/')), isTrue);
       await tester.pumpWidget(const SizedBox());
       paths.clear();
       await show();
-      expect(paths.skip(1).every((p) => p.contains('/A/')), isTrue);
+      expect(paths, ['/api/v1/event/staff/me']);
+      expect(find.text('Thống kê ảnh'), findsNothing);
+      await tester.tap(find.text('Xem thống kê').first);
+      await tester.pumpAndSettle();
       rows = [rows.last];
       paths.clear();
       await tester.tap(find.byTooltip('Làm mới'));
       await tester.pumpAndSettle();
-      expect(store.eventId, isNull);
       expect(paths, ['/api/v1/event/staff/me']);
       expect(
         tester
@@ -536,12 +527,16 @@ void main() {
         isNull,
       );
       expect(find.textContaining('không còn được phân công'), findsOneWidget);
-      await tester.tap(find.byTooltip('Mở menu RaceDay'));
+      expect(find.text('Giải B'), findsOneWidget);
+      await tester.tap(find.text('Xem thống kê'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Giải B'));
-      await tester.pumpAndSettle();
-      expect(store.eventId, 'B');
       expect(paths.last, contains('/B/'));
+      paths.clear();
+      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.pumpAndSettle();
+      expect(paths, isEmpty);
+      expect(find.text('Giải được phân công'), findsOneWidget);
+      expect(find.text('Thống kê ảnh'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     },
   );

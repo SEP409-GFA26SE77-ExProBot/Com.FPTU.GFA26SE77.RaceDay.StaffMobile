@@ -1,4 +1,7 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/staff_layout.dart';
@@ -19,7 +22,8 @@ enum EntryFilter {
 
 class CheckInScreen extends StatefulWidget {
   final CheckInController controller;
-  const CheckInScreen({super.key, required this.controller});
+  final ImagePicker? imagePicker;
+  const CheckInScreen({super.key, required this.controller, this.imagePicker});
   @override
   State<CheckInScreen> createState() => _CheckInScreenState();
 }
@@ -533,12 +537,26 @@ class _CheckInScreenState extends State<CheckInScreen> {
   );
 
   Future<void> _confirmKit(CheckInEntry row) async {
-    final reason = await showDialog<String>(
+    final eventId = c.selected?.eventId;
+    await showDialog<void>(
       context: context,
-      builder: (_) => const _KitConfirmationDialog(),
+      barrierDismissible: false,
+      builder: (_) => _KitConfirmationDialog(
+        runner: row,
+        picker: widget.imagePicker ?? ImagePicker(),
+        submit: (photo, reason) async {
+          if (c.selected?.eventId != eventId) {
+            return 'Giải đang chọn đã thay đổi.';
+          }
+          final confirmed = await c.confirmKit(
+            row.registrationId,
+            outsideWindowReason: reason,
+            photo: photo,
+          );
+          return confirmed ? null : c.error ?? 'Chưa xác nhận được nhận kit.';
+        },
+      ),
     );
-    if (!mounted || reason == null) return;
-    await c.confirmKit(row.registrationId, outsideWindowReason: reason);
   }
 
   Widget _preview(CheckInPreview preview, {required PendingCheckIn? pending}) {
@@ -664,11 +682,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     return SizedBox(
       width: double.infinity,
       child: OutlinedButton.icon(
-        onPressed: !_canScan
-            ? null
-            : () => row.requiresTicketClaim
-                  ? _confirmKit(row)
-                  : c.confirmKit(row.registrationId),
+        onPressed: _canScan ? () => _confirmKit(row) : null,
         icon: busy
             ? const SizedBox(
                 width: 16,
@@ -917,13 +931,79 @@ class _CheckInScreenState extends State<CheckInScreen> {
 }
 
 class _KitConfirmationDialog extends StatefulWidget {
-  const _KitConfirmationDialog();
+  final CheckInEntry runner;
+  final ImagePicker picker;
+  final Future<String?> Function(Uint8List photo, String reason) submit;
+
+  const _KitConfirmationDialog({
+    required this.runner,
+    required this.picker,
+    required this.submit,
+  });
   @override
   State<_KitConfirmationDialog> createState() => _KitConfirmationDialogState();
 }
 
 class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
   final reason = TextEditingController();
+  Uint8List? _photo;
+  String? _error;
+  bool _capturing = false;
+  bool _submitting = false;
+
+  Future<void> _capture() async {
+    setState(() {
+      _capturing = true;
+      _error = null;
+    });
+    try {
+      final file = await widget.picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 1280,
+        maxHeight: 1280,
+        imageQuality: 80,
+        requestFullMetadata: false,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      setState(() {
+        if (bytes.isEmpty || bytes.length > 2 * 1024 * 1024) {
+          _error = 'Ảnh phải có dung lượng tối đa 2 MB. Hãy chụp lại.';
+        } else {
+          _photo = bytes;
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _error =
+              'Không mở được camera. Kiểm tra quyền camera và thử lại.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _capturing = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final photo = _photo;
+    if (photo == null || _capturing || _submitting) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    final error = await widget.submit(photo, reason.text.trim());
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.pop(context);
+    } else {
+      setState(() {
+        _submitting = false;
+        _error = error;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -932,35 +1012,55 @@ class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Xác nhận phát kit'),
-    content: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Text(
-            'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: reason,
-            maxLength: 500,
-            decoration: const InputDecoration(
-              labelText: 'Lý do phát ngoài giờ (nếu có)',
+  Widget build(BuildContext context) => PopScope(
+    canPop: !_submitting,
+    child: AlertDialog(
+      title: const Text('Xác nhận phát kit'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('BIB ${widget.runner.bibNumber} · ${widget.runner.fullName}'),
+            const SizedBox(height: 8),
+            const Text(
+              'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
             ),
-          ),
-        ],
+            const SizedBox(height: 8),
+            const Text('Chụp kit và BIB. Tránh chụp CCCD hoặc mã QR của vé.'),
+            if (_photo case final photo?)
+              Image.memory(photo, height: 140, fit: BoxFit.contain),
+            OutlinedButton.icon(
+              onPressed: _capturing || _submitting ? null : _capture,
+              icon: const Icon(Icons.photo_camera_outlined),
+              label: Text(_photo == null ? 'Chụp ảnh' : 'Chụp lại'),
+            ),
+            if (_error case final error?)
+              Text(
+                error,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: reason,
+              enabled: !_submitting,
+              maxLength: 500,
+              decoration: const InputDecoration(
+                labelText: 'Lý do phát ngoài giờ (nếu có)',
+              ),
+            ),
+          ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context),
+          child: const Text('Hủy'),
+        ),
+        FilledButton(
+          onPressed: _photo == null || _capturing || _submitting ? null : _send,
+          child: Text(_submitting ? 'Đang gửi…' : 'Xác nhận phát kit'),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
-      ),
-      FilledButton(
-        onPressed: () => Navigator.pop(context, reason.text.trim()),
-        child: const Text('Xác nhận phát kit'),
-      ),
-    ],
   );
 }

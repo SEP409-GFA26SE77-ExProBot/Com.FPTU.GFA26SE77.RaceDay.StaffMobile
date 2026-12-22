@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:staff_mobile/core/theme/app_theme.dart';
@@ -17,6 +20,7 @@ class FakeRepository implements CheckInRepository {
   bool duplicate = false;
   int checkInCalls = 0;
   int kitConfirmCalls = 0;
+  List<int>? kitPhoto;
   final loadedEventIds = <String>[];
   List<StaffAssignment> assignedEvents = [
     StaffAssignment({
@@ -103,6 +107,7 @@ class FakeRepository implements CheckInRepository {
     Json? handover,
   }) async {
     kitConfirmCalls++;
+    kitPhoto = handover?['photo'] as List<int>?;
     return DateTime.parse('2026-10-22T02:31:00Z');
   }
 
@@ -184,6 +189,25 @@ class ClaimRepositoryFixture extends FakeRepository {
   }) async {
     this.handover = handover;
     return super.confirmKit(eventId, registrationId, handover: handover);
+  }
+}
+
+class KitCameraFixture extends ImagePicker {
+  @override
+  Future<XFile?> pickImage({
+    required ImageSource source,
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    CameraDevice preferredCameraDevice = CameraDevice.rear,
+    bool requestFullMetadata = true,
+  }) async {
+    expect(source, ImageSource.camera);
+    return XFile.fromData(
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+      ),
+    );
   }
 }
 
@@ -562,6 +586,62 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Staff can open their profile before and after selecting an event',
+    (tester) async {
+      tester.view.physicalSize = const Size(350, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final repository = FakeRepository();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: StaffScreen(
+            user: const UserEntity(
+              username: 'demo.staff',
+              fullName: 'Nguyễn An',
+              email: 'staff@example.test',
+              role: 'Race-staff',
+              token: 'demo-token',
+            ),
+            repository: repository,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> openProfile() async {
+        await tester.tap(find.byTooltip('Mở menu RaceDay'));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, 'Thông tin nhân sự');
+      }
+
+      await openProfile();
+      expect(find.text('Nguyễn An'), findsOneWidget);
+      expect(find.text('demo.staff'), findsOneWidget);
+      expect(find.text('staff@example.test'), findsOneWidget);
+      expect(find.text('Nhân sự giải chạy'), findsOneWidget);
+      expect(find.text('Chưa chọn giải'), findsOneWidget);
+      expect(find.text('demo-token'), findsNothing);
+      expect(repository.loadedEventIds, isEmpty);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tapVisible(tester, 'Vào check-in');
+      await openProfile();
+      await tester.ensureVisible(find.text('Quầy 1'));
+      await tester.pumpAndSettle();
+      expect(find.text('RaceDay Marathon'), findsOneWidget);
+      expect(find.text('Quầy 1'), findsOneWidget);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Quét QR vé runner'), findsOneWidget);
+      expect(repository.loadedEventIds, ['event-1']);
+    },
+  );
+
   testWidgets('Even one assignment requires choosing the event', (
     tester,
   ) async {
@@ -629,7 +709,12 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: Scaffold(body: CheckInScreen(controller: controller)),
+          home: Scaffold(
+            body: CheckInScreen(
+              controller: controller,
+              imagePicker: KitCameraFixture(),
+            ),
+          ),
         ),
       );
       expect(find.text('Nhân sự giải chạy · Quầy 1'), findsOneWidget);
@@ -659,7 +744,13 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(confirmKit);
       await tester.pumpAndSettle();
+      await tapVisible(tester, 'Chụp ảnh');
+      final sendKit = find.widgetWithText(FilledButton, 'Xác nhận phát kit');
+      await tester.ensureVisible(sendKit);
+      await tester.tap(sendKit);
+      await tester.pumpAndSettle();
       expect(repository.kitConfirmCalls, 1);
+      expect(repository.kitPhoto, isNotEmpty);
       expect(controller.entries.single.kitCollected, true);
       expect(controller.lastResult!.kitCollected, true);
       expect(find.text('Xác nhận đã nhận kit'), findsNothing);
@@ -695,7 +786,9 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.lightTheme,
-          home: Scaffold(body: CheckInScreen(controller: c)),
+          home: Scaffold(
+            body: CheckInScreen(controller: c, imagePicker: KitCameraFixture()),
+          ),
         ),
       );
       await tester.pumpAndSettle();
@@ -716,11 +809,14 @@ void main() {
         findsOneWidget,
       );
       final confirm = find.widgetWithText(FilledButton, 'Xác nhận phát kit');
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tapVisible(tester, 'Chụp ảnh');
       await tester.ensureVisible(confirm);
       await tester.tap(confirm);
       await tester.pumpAndSettle();
-      expect(repo.handover, isEmpty);
+      expect(repo.handover?.containsKey('outsideWindowReason'), isFalse);
       expect(repo.kitConfirmCalls, 1);
+      expect(repo.kitPhoto, isNotEmpty);
       expect(repo.checkInCalls, 0);
       expect(c.preview!.checkedIn, isFalse);
       expect(c.preview!.kitCollected, isTrue);

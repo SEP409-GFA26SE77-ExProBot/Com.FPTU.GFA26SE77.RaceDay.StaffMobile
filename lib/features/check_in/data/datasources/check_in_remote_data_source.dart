@@ -1,3 +1,5 @@
+import 'package:http/http.dart' as http;
+
 import '../../../../core/constants/api_endpoints.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../core/network/api_client.dart';
@@ -101,9 +103,29 @@ class CheckInRemoteDataSource {
     String registrationId, {
     Json? handover,
   }) async {
+    final token = await _token();
+    final photo = handover?['photo'] as List<int>?;
+    if (photo != null) {
+      final data = await client.postMultipart(
+        ApiEndpoints.confirmKit(eventId, registrationId, withPhoto: true),
+        token: token,
+        fields: {
+          if (handover?['outsideWindowReason'] case final String reason)
+            'outsideWindowReason': reason,
+        },
+        files: [
+          http.MultipartFile.fromBytes(
+            'file',
+            photo,
+            filename: 'kit-photo.jpg',
+          ),
+        ],
+      );
+      return Json.from(data as Map);
+    }
     final data = await client.post(
       ApiEndpoints.confirmKit(eventId, registrationId),
-      token: await _token(),
+      token: token,
       body: handover ?? {},
       timeout: const Duration(seconds: 8),
     );

@@ -311,6 +311,7 @@ class CheckInController extends ChangeNotifier {
   Future<bool> confirmKit(
     String registrationId, {
     String? outsideWindowReason,
+    List<int>? photo,
   }) async {
     final eventId = selected?.eventId;
     if (eventId == null || kitBusy != null || _disposed) return false;
@@ -321,6 +322,7 @@ class CheckInController extends ChangeNotifier {
       final reason = outsideWindowReason?.trim();
       final handover = <String, dynamic>{
         if (reason != null && reason.isNotEmpty) 'outsideWindowReason': reason,
+        'photo': ?photo,
       };
       final at = await repository.confirmKit(
         eventId,

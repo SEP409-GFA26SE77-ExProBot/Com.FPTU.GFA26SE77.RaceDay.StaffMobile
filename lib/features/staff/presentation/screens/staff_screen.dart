@@ -130,13 +130,11 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final accountName = widget.user.fullName ?? widget.user.username;
     final controller = _controller;
     if (controller == null) {
       return WorkspaceScaffold(
         title: 'Staff',
-        accountName: accountName,
-        positioningToken: widget.user.token,
+        user: widget.user,
         onLogout: _logout,
         body: StaffContent(
           children: [
@@ -168,8 +166,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
           },
           child: WorkspaceScaffold(
             title: 'Staff',
-            accountName: accountName,
-            positioningToken: widget.user.token,
+            user: widget.user,
             assignments: controller.assignments,
             selectedEventId: selected?.eventId,
             onRefresh: controller.busy || controller.kitBusy != null
