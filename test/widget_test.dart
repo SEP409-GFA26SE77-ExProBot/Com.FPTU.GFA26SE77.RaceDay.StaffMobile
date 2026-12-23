@@ -455,7 +455,7 @@ void main() {
 
   for (final width in [375.0, 768.0]) {
     testWidgets(
-      'Group sheet at width $width selects one runner and has no pickup proxy inputs',
+      'Group sheet at width $width cannot open member check-in; manual lookup still works',
       (tester) async {
         tester.view.physicalSize = Size(width, 1000);
         tester.view.devicePixelRatio = 1;
@@ -484,10 +484,18 @@ void main() {
         expect(find.text('Thành viên trong nhóm'), findsOneWidget);
         expect(find.text('Chờ duyệt hồ sơ'), findsOneWidget);
         expect(find.byKey(const Key('group-check-in-r3')), findsNothing);
-        final second = find.byKey(const Key('group-check-in-r2'));
-        await tester.ensureVisible(second);
+        expect(find.byKey(const Key('group-check-in-r2')), findsNothing);
+        expect(find.text('Kiểm tra người này'), findsNothing);
+        expect(find.text('Xác nhận check-in').hitTestable(), findsNothing);
+        expect(c.preview!.registrationId, 'r1');
+        expect(repo.checkInCalls, 0);
+        await tester.tap(find.byTooltip('Đóng danh sách nhóm'));
         await tester.pumpAndSettle();
-        await tester.tap(second);
+        await tapVisible(tester, 'Huỷ');
+        final bib = find.widgetWithText(TextField, 'Số BIB');
+        await tester.ensureVisible(bib);
+        await tester.enterText(bib, '000124');
+        await tapVisible(tester, 'Tra cứu');
         await tester.pumpAndSettle();
         expect(c.preview!.registrationId, 'r2');
         expect(

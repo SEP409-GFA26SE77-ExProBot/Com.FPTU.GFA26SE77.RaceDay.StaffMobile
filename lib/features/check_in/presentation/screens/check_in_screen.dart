@@ -159,27 +159,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   p.registrationId: p,
               },
               onClose: () => Navigator.pop(sheetContext),
-              onLookup: (row) {
-                Navigator.pop(sheetContext);
-                _lookupMember(row);
-              },
             ),
           ),
         ),
       ),
     );
-  }
-
-  Future<void> _lookupMember(CheckInEntry row) async {
-    _qrLookupError = null;
-    setState(() {
-      _byIdNumber = false;
-      _bib.text = row.bibNumber;
-    });
-    _reason.clear();
-    if (_scroll.hasClients) _scroll.jumpTo(0);
-    await c.submit(row.bibNumber, fromQr: false);
-    if (mounted && c.preview != null) _reveal(_previewKey);
   }
 
   Future<void> _submitOutsideWindow() async {
@@ -767,7 +751,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
   Widget _groupPanel(
     Map<String, PendingCheckIn> pending, {
     required VoidCallback onClose,
-    required ValueChanged<CheckInEntry> onLookup,
   }) => StaffSection(
     title: 'Thành viên trong nhóm',
     children: [
@@ -788,7 +771,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
       ),
       const SizedBox(height: 8),
       const Text(
-        'Đối chiếu và xác nhận riêng từng người. Chọn người tiếp theo để tiếp tục xử lý.',
+        'Để check-in từng thành viên, hãy quét QR hoặc nhập BIB / CCCD trên màn hình chính.',
       ),
       if (c.groupLoading) const LinearProgressIndicator(),
       if (c.groupOffline)
@@ -814,7 +797,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
           member,
           pending[member.registrationId],
           inGroup: true,
-          onLookup: onLookup,
         ),
     ],
   );
@@ -823,7 +805,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     CheckInEntry row,
     PendingCheckIn? pending, {
     bool inGroup = false,
-    ValueChanged<CheckInEntry>? onLookup,
   }) {
     final color = pending?.error != null
         ? AppColors.error
@@ -888,18 +869,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   ),
               ],
             ),
-            if (inGroup &&
-                row.status == 'confirmed' &&
-                !row.checkedIn &&
-                pending == null)
-              OutlinedButton.icon(
-                key: Key('group-check-in-${row.registrationId}'),
-                onPressed: c.busy || c.kitBusy != null
-                    ? null
-                    : () => onLookup?.call(row),
-                icon: const Icon(Icons.person_search_outlined),
-                label: const Text('Kiểm tra người này'),
-              ),
             if (row.checkedInAt != null)
               Text(
                 _time(row.checkedInAt),
