@@ -6,7 +6,7 @@ Flutter app for event staff (Race-staff, Photographer): kit check-in (QR, BIB, C
 
 ## Recent changes (2026-11-28 / 29)
 
-- Kit check-in: lookup by CCCD, "người khác nhận hộ" (proxy name + CCCD), outside the kit window the server answers `code = KIT_OUTSIDE_WINDOW` and the staff must enter a reason (`check_in_input.dart`, `check_in_controller.dart`, `check_in_screen.dart`). Offline queue sends `capturedAtUtc` and retries with the reason "Phát kit lúc mất mạng, đồng bộ sau"; proxy pickup is blocked offline.
+- Check-in precedes kit handover. Outside the event window, the server returns `KIT_OUTSIDE_WINDOW` for every role; there is no reason field or override action. Offline replay sends the original `capturedAtUtc` once, without adding a reason: in-window scans within 24 hours can sync after closing; rejected scans remain failed, not checked in. Kit confirmation requires an already synchronized check-in, a photo, network and server time inside the window.
 - `AppException` carries the API `code`; `api_client.dart` parses it.
 - Broom wagon (Race-staff with duty "Xe chốt đoàn"): `PositioningApi.report` returns `(zone, broomCheckpoint)`; when the server records a new checkpoint arrival, `PositionTracking.broomArrival` is set for 15 s and `workspace_scaffold.dart` shows the green "Đã tới checkpoint …" toast. DNF of runners behind the broom is done by the server.
 

@@ -105,8 +105,6 @@ class CheckInResult extends CheckInEntry {
   String? get shirtColor => data['shirtColor'] as String?;
   String? get proxyName => data['proxyName'] as String?;
   String? get proxyIdNumberLast4 => data['proxyIdNumberLast4'] as String?;
-  bool get outsideWindow => data['outsideWindow'] == true;
-  String? get outsideWindowReason => data['outsideWindowReason'] as String?;
 
   /// "Áo Áo thun · size M · Đỏ" hoặc null khi đăng ký không có thông tin áo.
   String? get shirtLine {

@@ -109,10 +109,7 @@ class CheckInRemoteDataSource {
       final data = await client.postMultipart(
         ApiEndpoints.confirmKit(eventId, registrationId, withPhoto: true),
         token: token,
-        fields: {
-          if (handover?['outsideWindowReason'] case final String reason)
-            'outsideWindowReason': reason,
-        },
+        fields: const {},
         files: [
           http.MultipartFile.fromBytes(
             'file',

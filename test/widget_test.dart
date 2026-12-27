@@ -179,7 +179,7 @@ class ClaimRepositoryFixture extends FakeRepository {
   Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     ...(await super.preview(input)).data,
     'requiresTicketClaim': true,
-    'canConfirmPresence': false,
+    'canConfirmPresence': duplicate,
   });
   @override
   Future<DateTime> confirmKit(
@@ -780,13 +780,13 @@ void main() {
     },
   );
   testWidgets(
-    'Direct kit pickup on a narrow phone has no proxy option and does not check in',
+    'Kit pickup after check-in on a narrow phone has no proxy or outside-window option',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 800);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final repo = ClaimRepositoryFixture();
+      final repo = ClaimRepositoryFixture()..duplicate = true;
       final c = CheckInController(repo);
       await c.refresh();
       await c.select(c.assignments.first);
@@ -801,7 +801,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xác nhận VĐV có mặt'), findsNothing);
-      final button = find.text('Phát kit cho VĐV').first;
+      final button = find.text('Xác nhận đã nhận kit').first;
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
@@ -810,6 +810,7 @@ void main() {
       expect(find.text('Họ tên người nhận hộ'), findsNothing);
       expect(find.text('CCCD / hộ chiếu người nhận hộ'), findsNothing);
       expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.text('Lý do phát ngoài giờ (nếu có)'), findsNothing);
       expect(
         find.text(
           'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
@@ -826,7 +827,7 @@ void main() {
       expect(repo.kitConfirmCalls, 1);
       expect(repo.kitPhoto, isNotEmpty);
       expect(repo.checkInCalls, 0);
-      expect(c.preview!.checkedIn, isFalse);
+      expect(c.preview!.checkedIn, isTrue);
       expect(c.preview!.kitCollected, isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

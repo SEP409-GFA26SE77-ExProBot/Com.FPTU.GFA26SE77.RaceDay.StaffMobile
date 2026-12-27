@@ -258,21 +258,7 @@ class CheckInRepositoryImpl implements CheckInRepository {
       }
       try {
         // Keep original QR when replaying, so event validation is preserved.
-        CheckInResult result;
-        try {
-          result = await remote.checkIn(item.request);
-        } on AppException catch (e) {
-          // Lượt quét lúc mất mạng không kiểm được giờ nhận kit: gửi lại kèm lý do mặc định.
-          if (e is NetworkException ||
-              e is AuthException ||
-              e.code != CheckInInput.outsideWindowCode) {
-            rethrow;
-          }
-          result = await remote.checkIn({
-            ...item.request,
-            'outsideWindowReason': 'Phát kit lúc mất mạng, đồng bộ sau',
-          });
-        }
+        final result = await remote.checkIn(item.request);
         await _recordResult(result);
       } on NetworkException {
         return false;

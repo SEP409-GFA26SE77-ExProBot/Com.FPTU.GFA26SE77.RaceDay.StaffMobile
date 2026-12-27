@@ -40,8 +40,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _previewKey = GlobalKey();
   final _resultKey = GlobalKey();
   final _errorKey = GlobalKey();
-  final _outsideWindowKey = GlobalKey();
-  final _reason = TextEditingController();
   String? _qrLookupError;
   CheckInController get c => widget.controller;
   bool get _canScan =>
@@ -53,7 +51,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
     _search.dispose();
     _scroll.dispose();
     _lookupFocus.dispose();
-    _reason.dispose();
     super.dispose();
   }
 
@@ -86,7 +83,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
         });
       } else if (raw != null) {
         _qrLookupError = null;
-        _reason.clear();
         final preview = await c.submit(raw, fromQr: true);
         if (!mounted || c.selected?.eventId != assignment.eventId) return;
         if (preview != null) {
@@ -116,10 +112,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final result = await c.verify();
     if (mounted && result != null) {
       _bib.clear();
-      _reason.clear();
       _reveal(_resultKey);
-    } else if (c.outsideWindowMessage != null) {
-      _reveal(_outsideWindowKey);
     } else if (c.error != null) {
       _reveal(_errorKey);
     }
@@ -151,70 +144,17 @@ class _CheckInScreenState extends State<CheckInScreen> {
           listenable: c,
           builder: (_, _) => SingleChildScrollView(
             padding: const EdgeInsets.all(12),
-            child: _groupPanel(
-              {
-                for (final p in c.pending.where(
-                  (p) => p.eventId == c.selected?.eventId,
-                ))
-                  p.registrationId: p,
-              },
-              onClose: () => Navigator.pop(sheetContext),
-            ),
+            child: _groupPanel({
+              for (final p in c.pending.where(
+                (p) => p.eventId == c.selected?.eventId,
+              ))
+                p.registrationId: p,
+            }, onClose: () => Navigator.pop(sheetContext)),
           ),
         ),
       ),
     );
   }
-
-  Future<void> _submitOutsideWindow() async {
-    FocusScope.of(context).unfocus();
-    final result = await c.submitOutsideWindow(_reason.text);
-    if (mounted && result != null) {
-      _bib.clear();
-      _reason.clear();
-      _reveal(_resultKey);
-    } else if (c.error != null) {
-      _reveal(_errorKey);
-    }
-  }
-
-  Widget _outsideWindowCard(String message) => StaffSection(
-    title: 'Phát kit ngoài giờ',
-    children: [
-      StatusPanel(message: message, icon: Icons.warning_amber_outlined),
-      const SizedBox(height: 10),
-      TextField(
-        controller: _reason,
-        enabled: !c.busy,
-        maxLength: 500,
-        minLines: 2,
-        maxLines: 3,
-        decoration: const InputDecoration(
-          labelText: 'Lý do phát kit ngoài giờ',
-          hintText: 'VD: Runner ở tỉnh xa, BTC đồng ý phát sớm',
-        ),
-      ),
-      Wrap(
-        alignment: WrapAlignment.end,
-        spacing: 8,
-        children: [
-          TextButton(
-            onPressed: c.busy
-                ? null
-                : () {
-                    _reason.clear();
-                    c.cancelOutsideWindow();
-                  },
-            child: const Text('Huỷ'),
-          ),
-          FilledButton(
-            onPressed: c.busy ? null : _submitOutsideWindow,
-            child: const Text('Vẫn phát kit'),
-          ),
-        ],
-      ),
-    ],
-  );
 
   String _time(DateTime? date) => date == null
       ? '—'
@@ -380,11 +320,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
                         : null,
                   ),
                 ],
-                if (c.outsideWindowMessage case final message?)
-                  KeyedSubtree(
-                    key: _outsideWindowKey,
-                    child: _outsideWindowCard(message),
-                  ),
                 if (c.lastResult case final result?) ...[
                   const SizedBox(height: 8),
                   KeyedSubtree(key: _resultKey, child: _result(result)),
@@ -528,13 +463,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
       builder: (_) => _KitConfirmationDialog(
         runner: row,
         picker: widget.imagePicker ?? ImagePicker(),
-        submit: (photo, reason) async {
+        submit: (photo) async {
           if (c.selected?.eventId != eventId) {
             return 'Giải đang chọn đã thay đổi.';
           }
           final confirmed = await c.confirmKit(
             row.registrationId,
-            outsideWindowReason: reason,
             photo: photo,
           );
           return confirmed ? null : c.error ?? 'Chưa xác nhận được nhận kit.';
@@ -618,14 +552,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
           _kitAction(preview, pendingSync: pendingSync),
         if (!preview.checkedIn &&
             !(pendingSync && preview.fromCache) &&
-            preview.canConfirmPresence &&
-            c.outsideWindowInput == null)
+            preview.canConfirmPresence)
           FilledButton.icon(
             onPressed: _canScan ? _verify : null,
             icon: const Icon(Icons.verified_outlined),
-            label: Text(
-              'Xác nhận check-in',
-            ),
+            label: Text('Xác nhận check-in'),
           ),
         if (preview.checkedIn || pendingSync) _scanNext(),
         TextButton(
@@ -722,8 +653,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         '${result.distanceLabel}'
         '${!result.pendingSync && result.checkedInAt != null ? '\n${_time(result.checkedInAt)}' : ''}'
         '${!result.pendingSync && !result.requiresTicketClaim ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
-        '${result.proxyName != null ? '\nNhận hộ: ${result.proxyName}${result.proxyIdNumberLast4 != null ? ' (CCCD …${result.proxyIdNumberLast4})' : ''}' : ''}'
-        '${result.outsideWindow ? '\nNgoài giờ nhận kit${result.outsideWindowReason != null ? ': ${result.outsideWindowReason}' : ''}' : ''}',
+        '${result.proxyName != null ? '\nNhận hộ: ${result.proxyName}${result.proxyIdNumberLast4 != null ? ' (CCCD …${result.proxyIdNumberLast4})' : ''}' : ''}',
   );
 
   Widget _ticketType(CheckInEntry row) => Wrap(
@@ -900,7 +830,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
 class _KitConfirmationDialog extends StatefulWidget {
   final CheckInEntry runner;
   final ImagePicker picker;
-  final Future<String?> Function(Uint8List photo, String reason) submit;
+  final Future<String?> Function(Uint8List photo) submit;
 
   const _KitConfirmationDialog({
     required this.runner,
@@ -912,7 +842,6 @@ class _KitConfirmationDialog extends StatefulWidget {
 }
 
 class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
-  final reason = TextEditingController();
   Uint8List? _photo;
   String? _error;
   bool _capturing = false;
@@ -960,7 +889,7 @@ class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
       _submitting = true;
       _error = null;
     });
-    final error = await widget.submit(photo, reason.text.trim());
+    final error = await widget.submit(photo);
     if (!mounted) return;
     if (error == null) {
       Navigator.pop(context);
@@ -970,12 +899,6 @@ class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
         _error = error;
       });
     }
-  }
-
-  @override
-  void dispose() {
-    reason.dispose();
-    super.dispose();
   }
 
   @override
@@ -1006,15 +929,6 @@ class _KitConfirmationDialogState extends State<_KitConfirmationDialog> {
                 error,
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: reason,
-              enabled: !_submitting,
-              maxLength: 500,
-              decoration: const InputDecoration(
-                labelText: 'Lý do phát ngoài giờ (nếu có)',
-              ),
-            ),
           ],
         ),
       ),
