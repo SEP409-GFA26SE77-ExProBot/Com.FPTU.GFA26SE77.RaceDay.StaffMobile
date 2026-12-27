@@ -212,10 +212,6 @@ class CheckInController extends ChangeNotifier {
     }
   }
 
-  /// Lượt quét bị máy chủ chặn vì ngoài giờ nhận kit; màn hình hỏi lý do rồi gọi [submitOutsideWindow].
-  CheckInInput? outsideWindowInput;
-  String? outsideWindowMessage;
-
   Future<CheckInPreview?> submit(
     String value, {
     required bool fromQr,
@@ -281,26 +277,6 @@ class CheckInController extends ChangeNotifier {
   void cancelPreview() {
     preview = null;
     _previewInput = null;
-    outsideWindowInput = null;
-    outsideWindowMessage = null;
-    notifyListeners();
-  }
-
-  /// Gửi lại lượt quét vừa bị chặn, kèm lý do phát kit ngoài giờ.
-  Future<CheckInResult?> submitOutsideWindow(String reason) async {
-    final input = outsideWindowInput;
-    if (input == null) return null;
-    if (reason.trim().isEmpty) {
-      error = 'Nhập lý do phát kit ngoài giờ.';
-      notifyListeners();
-      return null;
-    }
-    return _send(input.withHandover(outsideWindowReason: reason));
-  }
-
-  void cancelOutsideWindow() {
-    outsideWindowInput = null;
-    outsideWindowMessage = null;
     notifyListeners();
   }
 
@@ -308,19 +284,18 @@ class CheckInController extends ChangeNotifier {
   String? kitBusy;
 
   /// Xác nhận trao kit qua mạng sau khi check-in đã được máy chủ ghi nhận.
-  Future<bool> confirmKit(
-    String registrationId, {
-    String? outsideWindowReason,
-    List<int>? photo,
-  }) async {
+  Future<bool> confirmKit(String registrationId, {List<int>? photo}) async {
     final eventId = selected?.eventId;
     if (eventId == null || kitBusy != null || _disposed) return false;
     final runner = preview?.registrationId == registrationId
         ? preview
-        : [...entries, ...groupMembers]
-              .where((row) => row.registrationId == registrationId)
-              .firstOrNull;
-    if (runner == null || !runner.checkedIn || runner.status == 'pending_sync') {
+        : [
+            ...entries,
+            ...groupMembers,
+          ].where((row) => row.registrationId == registrationId).firstOrNull;
+    if (runner == null ||
+        !runner.checkedIn ||
+        runner.status == 'pending_sync') {
       error = 'VĐV cần check-in và đồng bộ trước khi nhận kit.';
       notifyListeners();
       return false;
@@ -329,11 +304,7 @@ class CheckInController extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      final reason = outsideWindowReason?.trim();
-      final handover = <String, dynamic>{
-        if (reason != null && reason.isNotEmpty) 'outsideWindowReason': reason,
-        'photo': ?photo,
-      };
+      final handover = <String, dynamic>{'photo': ?photo};
       final at = await repository.confirmKit(
         eventId,
         registrationId,
@@ -378,8 +349,6 @@ class CheckInController extends ChangeNotifier {
     busy = true;
     error = null;
     lastResult = null;
-    outsideWindowInput = null;
-    outsideWindowMessage = null;
     notifyListeners();
     try {
       final result = await repository.checkIn(input);
@@ -412,12 +381,7 @@ class CheckInController extends ChangeNotifier {
       }
       return result;
     } on AppException catch (e) {
-      if (e.code == CheckInInput.outsideWindowCode) {
-        outsideWindowInput = input;
-        outsideWindowMessage = e.message;
-      } else {
-        error = e.toString();
-      }
+      error = e.message;
       return null;
     } catch (e) {
       error = e.toString();

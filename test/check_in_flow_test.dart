@@ -435,41 +435,42 @@ void main() {
   );
 
   test(
-    'Offline scan synced outside the kit window is resent with a default reason',
+    'Outside-window offline scan is rejected once and retains its original capture time',
     () async {
       await seed();
       await repository(
         (_) => throw http.ClientException('offline'),
       ).checkIn(CheckInInput.qr(eventId, qr));
+      final capturedAt = local.pending.single.request['capturedAtUtc'];
       final bodies = <Map<String, dynamic>>[];
       final repo = repository((request) {
         final body = jsonDecode(request.body) as Map<String, dynamic>;
         bodies.add(body);
-        return body.containsKey('outsideWindowReason')
-            ? response(serverResult)
-            : response({
-                'error': 'Ngoài giờ nhận kit',
-                'code': 'KIT_OUTSIDE_WINDOW',
-              }, 400);
+        return response({
+          'error': 'Ngoài giờ nhận kit',
+          'code': 'KIT_OUTSIDE_WINDOW',
+        }, 400);
       });
       expect(await repo.synchronize({eventId}), true);
-      expect(bodies.length, 2);
-      expect(bodies.last['outsideWindowReason'], isA<String>());
-      expect(await repo.pending(), isEmpty);
+      expect(bodies.length, 1);
+      expect(bodies.single.containsKey('outsideWindowReason'), isFalse);
+      expect(bodies.single['capturedAtUtc'], capturedAt);
+      expect((await repo.pending()).single.error, 'Ngoài giờ nhận kit');
+      expect(local.read('list_$eventId')!.single['checkedIn'], isFalse);
     },
   );
 
-  test('Kit outside-window reason carries no pickup proxy data', () {
-    final input = CheckInInput.manual(eventId, '000123')
-        .withHandover(outsideWindowReason: '  BTC cho phép nhận sớm  ')
-        .withPresence(true);
-    expect(input.toJson(), {
-      'eventId': eventId,
-      'bib': '000123',
-      'confirmPresence': true,
-      'outsideWindowReason': 'BTC cho phép nhận sớm',
-    });
-  });
+  test(
+    'Check-in input carries presence without any outside-window override',
+    () {
+      final input = CheckInInput.manual(eventId, '000123').withPresence(true);
+      expect(input.toJson(), {
+        'eventId': eventId,
+        'bib': '000123',
+        'confirmPresence': true,
+      });
+    },
+  );
 
   test('Server duplicate result retains first check-in timestamp', () async {
     final repo = repository(
@@ -685,7 +686,7 @@ void main() {
   });
 
   test(
-    'Outside-window confirmation keeps preview until explicit reason submission',
+    'Outside-window confirmation preserves preview and reports a blocking error without retrying',
     () async {
       var commits = 0;
       final repo = repository((request) {
@@ -698,14 +699,11 @@ void main() {
         }
         commits++;
         final body = jsonDecode(request.body) as Json;
-        if (body['outsideWindowReason'] == null) {
-          return response({
-            'error': 'Ngoài giờ nhận kit',
-            'code': 'KIT_OUTSIDE_WINDOW',
-          }, 400);
-        }
-        expect(body['outsideWindowReason'], 'BTC đồng ý');
-        return response(serverResult);
+        expect(body.containsKey('outsideWindowReason'), isFalse);
+        return response({
+          'error': 'Ngoài giờ nhận kit',
+          'code': 'KIT_OUTSIDE_WINDOW',
+        }, 400);
       });
       final controller = CheckInController(repo);
       await controller.refresh();
@@ -715,11 +713,10 @@ void main() {
       await controller.verify();
       expect(controller.preview, isNotNull);
       expect(controller.entries.single.checkedIn, false);
-      expect(controller.outsideWindowInput, isNotNull);
-      await controller.submitOutsideWindow('BTC đồng ý');
-      expect(commits, 2);
-      expect(controller.preview, isNull);
-      expect(controller.entries.single.checkedIn, true);
+      expect(controller.error, 'Ngoài giờ nhận kit');
+      expect(commits, 1);
+      expect(controller.preview, isNotNull);
+      expect(controller.entries.single.checkedIn, false);
       controller.dispose();
     },
   );
@@ -920,43 +917,40 @@ void main() {
     },
   );
 
-  test('Email ticket cannot receive a kit before claiming and check-in', () async {
-    final posts = <http.Request>[];
-    final newRow = <String, dynamic>{
-      ...runner,
-      'requiresTicketClaim': true,
-      'canConfirmPresence': false,
-    };
-    final repo = repository((r) {
-      if (r.url.path.endsWith('/staff/me')) return response([assignment]);
-      if (r.url.path.endsWith('/check-ins')) return response([newRow]);
-      if (r.url.path.endsWith('/preview')) {
-        return response({...newRow, 'eventId': eventId});
-      }
-      posts.add(r);
-      return response({'kitCollectedAtUtc': '2026-12-18T01:00:00Z'});
-    });
-    final c = CheckInController(repo);
-    await c.refresh();
-    await c.select(c.assignments.first);
-    await c.submit('000123', fromQr: false);
-    expect(await c.verify(), isNull);
-    expect(posts, isEmpty);
-    expect(
-      await c.confirmKit(
-        'registration-1',
-        outsideWindowReason: 'BTC cho phép nhận sớm',
-      ),
-      isFalse,
-    );
-    expect(posts, isEmpty);
-    expect(c.preview!.kitCollected, isFalse);
-    expect(c.preview!.checkedIn, isFalse);
-    expect(c.entries.single.checkedIn, isFalse);
-    expect(local.read('list_$eventId')!.single['checkedIn'], isFalse);
-    expect(local.pending, isEmpty);
-    c.dispose();
-  });
+  test(
+    'Email ticket cannot receive a kit before claiming and check-in',
+    () async {
+      final posts = <http.Request>[];
+      final newRow = <String, dynamic>{
+        ...runner,
+        'requiresTicketClaim': true,
+        'canConfirmPresence': false,
+      };
+      final repo = repository((r) {
+        if (r.url.path.endsWith('/staff/me')) return response([assignment]);
+        if (r.url.path.endsWith('/check-ins')) return response([newRow]);
+        if (r.url.path.endsWith('/preview')) {
+          return response({...newRow, 'eventId': eventId});
+        }
+        posts.add(r);
+        return response({'kitCollectedAtUtc': '2026-12-18T01:00:00Z'});
+      });
+      final c = CheckInController(repo);
+      await c.refresh();
+      await c.select(c.assignments.first);
+      await c.submit('000123', fromQr: false);
+      expect(await c.verify(), isNull);
+      expect(posts, isEmpty);
+      expect(await c.confirmKit('registration-1'), isFalse);
+      expect(posts, isEmpty);
+      expect(c.preview!.kitCollected, isFalse);
+      expect(c.preview!.checkedIn, isFalse);
+      expect(c.entries.single.checkedIn, isFalse);
+      expect(local.read('list_$eventId')!.single['checkedIn'], isFalse);
+      expect(local.pending, isEmpty);
+      c.dispose();
+    },
+  );
 
   test(
     'Self kit pickup sends an empty handover body and never a presence request',

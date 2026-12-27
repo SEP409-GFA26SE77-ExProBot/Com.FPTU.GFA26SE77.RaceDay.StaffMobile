@@ -3,6 +3,9 @@ import '../../../core/errors/app_exceptions.dart';
 import 'check_in_models.dart';
 
 class CheckInInput {
+  /// Ngoài khung giờ: máy chủ từ chối, không có ngoại lệ bằng lý do.
+  static const outsideWindowCode = 'KIT_OUTSIDE_WINDOW';
+
   final String eventId;
   final bool confirmPresence;
   final String? bib;
@@ -11,19 +14,13 @@ class CheckInInput {
   /// CCCD / giấy tờ runner khai khi đăng ký. Chỉ check-in online (máy không lưu CCCD).
   final String? idNumber;
 
-  /// Lý do phát kit ngoài giờ nhận kit (khi máy chủ trả KIT_OUTSIDE_WINDOW).
-  final String? outsideWindowReason;
   const CheckInInput._(
     this.eventId, {
     this.bib,
     this.qrPayload,
     this.idNumber,
-    this.outsideWindowReason,
     this.confirmPresence = false,
   });
-
-  /// Mã lỗi máy chủ khi staff phát kit ngoài giờ mà chưa nhập lý do.
-  static const outsideWindowCode = 'KIT_OUTSIDE_WINDOW';
 
   bool get requiresOnlinePresence {
     if (confirmPresence) return true;
@@ -36,24 +33,8 @@ class CheckInInput {
     bib: bib,
     qrPayload: qrPayload,
     idNumber: idNumber,
-    outsideWindowReason: outsideWindowReason,
     confirmPresence: value,
   );
-
-  /// Thêm lý do phát kit ngoài giờ.
-  CheckInInput withHandover({String? outsideWindowReason}) {
-    final rawReason = outsideWindowReason?.trim() ?? this.outsideWindowReason;
-    return CheckInInput._(
-      eventId,
-      confirmPresence: confirmPresence,
-      bib: bib,
-      qrPayload: qrPayload,
-      idNumber: idNumber,
-      outsideWindowReason: rawReason == null || rawReason.isEmpty
-          ? null
-          : rawReason,
-    );
-  }
 
   factory CheckInInput.idNumber(String eventId, String value) {
     final compact = value.replaceAll(RegExp(r'[\s.\-]'), '');
@@ -116,6 +97,5 @@ class CheckInInput {
     if (bib != null) 'bib': bib,
     if (qrPayload != null) 'qrPayload': qrPayload,
     if (idNumber != null) 'idNumber': idNumber,
-    if (outsideWindowReason != null) 'outsideWindowReason': outsideWindowReason,
   };
 }

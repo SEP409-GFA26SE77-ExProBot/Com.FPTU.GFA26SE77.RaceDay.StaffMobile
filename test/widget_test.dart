@@ -179,7 +179,7 @@ class ClaimRepositoryFixture extends FakeRepository {
   Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     ...(await super.preview(input)).data,
     'requiresTicketClaim': true,
-    'canConfirmPresence': false,
+    'canConfirmPresence': duplicate,
   });
   @override
   Future<DateTime> confirmKit(
@@ -455,7 +455,7 @@ void main() {
 
   for (final width in [375.0, 768.0]) {
     testWidgets(
-      'Group sheet at width $width selects one runner and has no pickup proxy inputs',
+      'Group sheet at width $width cannot open member check-in; manual lookup still works',
       (tester) async {
         tester.view.physicalSize = Size(width, 1000);
         tester.view.devicePixelRatio = 1;
@@ -484,10 +484,18 @@ void main() {
         expect(find.text('Thành viên trong nhóm'), findsOneWidget);
         expect(find.text('Chờ duyệt hồ sơ'), findsOneWidget);
         expect(find.byKey(const Key('group-check-in-r3')), findsNothing);
-        final second = find.byKey(const Key('group-check-in-r2'));
-        await tester.ensureVisible(second);
+        expect(find.byKey(const Key('group-check-in-r2')), findsNothing);
+        expect(find.text('Kiểm tra người này'), findsNothing);
+        expect(find.text('Xác nhận check-in').hitTestable(), findsNothing);
+        expect(c.preview!.registrationId, 'r1');
+        expect(repo.checkInCalls, 0);
+        await tester.tap(find.byTooltip('Đóng danh sách nhóm'));
         await tester.pumpAndSettle();
-        await tester.tap(second);
+        await tapVisible(tester, 'Huỷ');
+        final bib = find.widgetWithText(TextField, 'Số BIB');
+        await tester.ensureVisible(bib);
+        await tester.enterText(bib, '000124');
+        await tapVisible(tester, 'Tra cứu');
         await tester.pumpAndSettle();
         expect(c.preview!.registrationId, 'r2');
         expect(
@@ -772,13 +780,13 @@ void main() {
     },
   );
   testWidgets(
-    'Direct kit pickup on a narrow phone has no proxy option and does not check in',
+    'Kit pickup after check-in on a narrow phone has no proxy or outside-window option',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(320, 800);
       addTearDown(tester.view.resetDevicePixelRatio);
       addTearDown(tester.view.resetPhysicalSize);
-      final repo = ClaimRepositoryFixture();
+      final repo = ClaimRepositoryFixture()..duplicate = true;
       final c = CheckInController(repo);
       await c.refresh();
       await c.select(c.assignments.first);
@@ -793,7 +801,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Xác nhận VĐV có mặt'), findsNothing);
-      final button = find.text('Phát kit cho VĐV').first;
+      final button = find.text('Xác nhận đã nhận kit').first;
       await tester.ensureVisible(button);
       await tester.pumpAndSettle();
       await tester.tap(button);
@@ -802,6 +810,7 @@ void main() {
       expect(find.text('Họ tên người nhận hộ'), findsNothing);
       expect(find.text('CCCD / hộ chiếu người nhận hộ'), findsNothing);
       expect(find.byType(SwitchListTile), findsNothing);
+      expect(find.text('Lý do phát ngoài giờ (nếu có)'), findsNothing);
       expect(
         find.text(
           'Chỉ xác nhận khi đã trao kit trực tiếp cho VĐV. Check-in có mặt là thao tác riêng.',
@@ -818,7 +827,7 @@ void main() {
       expect(repo.kitConfirmCalls, 1);
       expect(repo.kitPhoto, isNotEmpty);
       expect(repo.checkInCalls, 0);
-      expect(c.preview!.checkedIn, isFalse);
+      expect(c.preview!.checkedIn, isTrue);
       expect(c.preview!.kitCollected, isTrue);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
