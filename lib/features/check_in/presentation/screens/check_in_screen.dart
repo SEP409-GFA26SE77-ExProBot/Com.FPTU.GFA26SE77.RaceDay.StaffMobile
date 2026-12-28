@@ -83,13 +83,15 @@ class _CheckInScreenState extends State<CheckInScreen> {
         });
       } else if (raw != null) {
         _qrLookupError = null;
-        final preview = await c.submit(raw, fromQr: true);
+        await c.scan(raw);
         if (!mounted || c.selected?.eventId != assignment.eventId) return;
-        if (preview != null) {
-          _reveal(_previewKey);
+        if (c.lastResult != null) {
+          _reveal(_resultKey);
         } else if (c.error != null) {
           _qrLookupError = c.error;
           _reveal(_errorKey);
+        } else {
+          _reveal(_previewKey);
         }
       }
     } finally {
@@ -651,6 +653,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     message:
         'BIB ${result.bibNumber} · ${result.fullName}\n'
         '${result.distanceLabel}'
+        '${result.data['idNumber'] != null ? '\nCCCD: ${result.data['idNumber']}' : ''}'
         '${!result.pendingSync && result.checkedInAt != null ? '\n${_time(result.checkedInAt)}' : ''}'
         '${!result.pendingSync && !result.requiresTicketClaim ? '\nPhát: BIB ${result.bibNumber}${result.shirtLine != null ? ' · ${result.shirtLine}' : ''}' : ''}'
         '${result.proxyName != null ? '\nNhận hộ: ${result.proxyName}${result.proxyIdNumberLast4 != null ? ' (CCCD …${result.proxyIdNumberLast4})' : ''}' : ''}',
