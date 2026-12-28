@@ -39,6 +39,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
   final _lookupFocus = FocusNode();
   final _previewKey = GlobalKey();
   final _resultKey = GlobalKey();
+  final _resultKitKey = GlobalKey();
   final _errorKey = GlobalKey();
   String? _qrLookupError;
   CheckInController get c => widget.controller;
@@ -85,8 +86,8 @@ class _CheckInScreenState extends State<CheckInScreen> {
         _qrLookupError = null;
         await c.scan(raw);
         if (!mounted || c.selected?.eventId != assignment.eventId) return;
-        if (c.lastResult != null) {
-          _reveal(_resultKey);
+        if (c.lastResult case final result?) {
+          _revealCheckInResult(result);
         } else if (c.error != null) {
           _qrLookupError = c.error;
           _reveal(_errorKey);
@@ -114,19 +115,30 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final result = await c.verify();
     if (mounted && result != null) {
       _bib.clear();
-      _reveal(_resultKey);
+      _revealCheckInResult(result);
     } else if (c.error != null) {
       _reveal(_errorKey);
     }
   }
 
-  void _reveal(GlobalKey key) =>
+  void _revealCheckInResult(CheckInResult result) {
+    if (!result.pendingSync &&
+        result.checkedIn &&
+        !result.kitCollected &&
+        result.status == 'confirmed') {
+      _reveal(_resultKitKey, alignment: 0.8);
+    } else {
+      _reveal(_resultKey);
+    }
+  }
+
+  void _reveal(GlobalKey key, {double alignment = 0.05}) =>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final target = key.currentContext;
         if (mounted && target != null) {
           Scrollable.ensureVisible(
             target,
-            alignment: 0.05,
+            alignment: alignment,
             duration: const Duration(milliseconds: 250),
           );
         }
@@ -616,6 +628,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       _resultPanel(result),
+      const SizedBox(height: 8),
+      KeyedSubtree(
+        key: _resultKitKey,
+        child: _kitAction(result, pendingSync: result.pendingSync),
+      ),
       _ticketType(result),
       if (!result.pendingSync && !result.kitCollected)
         const Padding(
@@ -625,8 +642,6 @@ class _CheckInScreenState extends State<CheckInScreen> {
             style: TextStyle(fontSize: 12, color: AppColors.textMuted),
           ),
         ),
-      const SizedBox(height: 8),
-      _kitAction(result, pendingSync: result.pendingSync),
       const SizedBox(height: 8),
       _scanNext(),
     ],

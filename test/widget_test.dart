@@ -419,7 +419,7 @@ void main() {
     expect(find.text('Check-in thành công').hitTestable(), findsOneWidget);
     expect(find.textContaining('CCCD: 079123456789'), findsOneWidget);
     expect(find.text('Xác nhận check-in'), findsNothing);
-    expect(find.text('Xác nhận đã nhận kit'), findsWidgets);
+    expect(find.text('Xác nhận đã nhận kit').first.hitTestable(), findsOneWidget);
 
     repo.duplicate = true;
     await tapVisible(tester, 'Quét vé tiếp theo');
@@ -771,8 +771,7 @@ void main() {
       expect(controller.entries.single.kitCollected, false);
       expect(find.textContaining('BIB 000123 · Nguyễn An'), findsOneWidget);
       final confirmKit = find.text('Xác nhận đã nhận kit').first;
-      await tester.ensureVisible(confirmKit);
-      await tester.pumpAndSettle();
+      expect(confirmKit.hitTestable(), findsOneWidget);
       await tester.tap(confirmKit);
       await tester.pumpAndSettle();
       await tapVisible(tester, 'Chụp ảnh');
