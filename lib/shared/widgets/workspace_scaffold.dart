@@ -56,15 +56,25 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     _tracking = PositionTracking(widget.user.token);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) _tracking.lifecycle(lifecycle);
-    _tracking.selectEvent(widget.selectedEventId);
+    _selectTrackingEvent();
     WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didUpdateWidget(WorkspaceScaffold oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _tracking.selectEvent(widget.selectedEventId);
+    _selectTrackingEvent();
   }
+
+  /// A user can hold several assignments at one event; GPS is shared when any
+  /// of them is a photographer or the broom wagon.
+  void _selectTrackingEvent() => _tracking.selectEvent(
+    widget.selectedEventId,
+    sendsGps: widget.assignments.any(
+      (assignment) =>
+          assignment.eventId == widget.selectedEventId && assignment.sendsGps,
+    ),
+  );
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) =>
@@ -382,13 +392,15 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                         title: const Text('Check-in'),
                         subtitle: Text(
                           widget.selectedEventId == null
-                              ? 'Chọn giải để gửi vị trí.'
+                              ? 'Chọn giải để check-in.'
                               : _tracking.status ??
                                     (_tracking.requesting
                                         ? 'Đang xin quyền vị trí…'
                                         : _tracking.enabled
                                         ? 'Đang lấy vị trí GPS…'
-                                        : 'Quét QR của BTC để check-in và chia sẻ vị trí.'),
+                                        : _tracking.sendsGps
+                                        ? 'Quét QR của BTC để check-in và chia sẻ vị trí.'
+                                        : 'Quét QR của BTC để check-in.'),
                         ),
                         value: _tracking.enabled,
                         onChanged:

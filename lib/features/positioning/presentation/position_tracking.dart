@@ -38,13 +38,20 @@ class PositionTracking extends ChangeNotifier {
   Timer? _broomTimer;
   static const _broomToastFor = Duration(seconds: 15);
 
-  void selectEvent(String? eventId) {
-    if (_eventId == eventId) return;
+  /// Whether the user shares GPS at the selected event: photographers (live
+  /// map + out-of-zone alerts) and the broom wagon (checkpoint arrivals).
+  /// Other race-staff only check in; their location is not tracked.
+  bool get sendsGps => _sendsGps;
+  bool _sendsGps = true;
+
+  void selectEvent(String? eventId, {bool sendsGps = true}) {
+    if (_eventId == eventId && _sendsGps == sendsGps) return;
     stop();
     _cancelAlerts();
     _broomTimer?.cancel();
     broomArrival = null;
     _eventId = eventId;
+    _sendsGps = sendsGps;
     _connectAlerts();
   }
 
@@ -69,6 +76,12 @@ class PositionTracking extends ChangeNotifier {
 
   Future<void> start() async {
     if (requesting || enabled || !_foreground || _eventId == null) return;
+    if (!_sendsGps) {
+      enabled = true;
+      status = 'Đã check-in.';
+      notifyListeners();
+      return;
+    }
     final generation = ++_generation;
     requesting = true;
     status = null;
@@ -248,7 +261,9 @@ class PositionTracking extends ChangeNotifier {
 
   void _connectAlerts() {
     final eventId = _eventId;
-    if (!_foreground || eventId == null || _alertClient != null) return;
+    if (!_sendsGps || !_foreground || eventId == null || _alertClient != null) {
+      return;
+    }
     final client = http.Client();
     _alertClient = client;
     void reconnect([Object? error]) {
