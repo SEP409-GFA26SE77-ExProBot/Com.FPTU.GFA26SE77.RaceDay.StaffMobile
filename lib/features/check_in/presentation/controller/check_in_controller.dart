@@ -258,6 +258,24 @@ class CheckInController extends ChangeNotifier {
     }
   }
 
+  /// Quét QR vé là check-in luôn, staff không phải bấm xác nhận. Vẫn dừng ở bước đối chiếu khi
+  /// QR chỉ chứa số BIB, vé đã check-in / đang chờ đồng bộ, hoặc máy chủ từ chối.
+  Future<void> scan(String raw) async {
+    final runner = await submit(raw, fromQr: true);
+    if (runner == null ||
+        runner.checkedIn ||
+        !runner.canConfirmPresence ||
+        _previewInput?.qrPayload == null ||
+        pending.any(
+          (p) =>
+              p.eventId == runner.eventId &&
+              p.registrationId == runner.registrationId,
+        )) {
+      return;
+    }
+    await verify();
+  }
+
   Future<CheckInResult?> verify() async {
     final input = _previewInput;
     if (input == null ||
@@ -349,11 +367,13 @@ class CheckInController extends ChangeNotifier {
     busy = true;
     error = null;
     lastResult = null;
+    // Chỉ giữ trong bộ nhớ để staff đối chiếu khi trao kit, không lưu CCCD xuống máy.
+    final idNumber = preview?.idNumber;
     notifyListeners();
     try {
       final result = await repository.checkIn(input);
       if (_disposed) return null;
-      lastResult = result;
+      lastResult = CheckInResult({...result.data, 'idNumber': ?idNumber});
       cancelPreview();
       offline = result.fromCache;
       pending = await repository.pending();

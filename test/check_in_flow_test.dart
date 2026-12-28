@@ -665,6 +665,55 @@ void main() {
     },
   );
 
+  test('Scanning a signed QR checks in at once', () async {
+    final commits = <Json>[];
+    var closed = true;
+    final repo = repository((request) {
+      if (request.url.path.endsWith('/staff/me')) return response([assignment]);
+      if (request.url.path.endsWith('/check-ins')) return response([runner]);
+      if (request.url.path.endsWith('/preview')) {
+        return response({
+          ...runner,
+          'eventId': eventId,
+          'idNumber': '079123456789',
+        });
+      }
+      commits.add(Json.from(jsonDecode(request.body) as Map));
+      return closed
+          ? response({
+              'error': 'Ngoài giờ check-in',
+              'code': 'KIT_OUTSIDE_WINDOW',
+            }, 400)
+          : response(serverResult);
+    });
+    final controller = CheckInController(repo);
+    await controller.refresh();
+    await controller.select(controller.assignments.single);
+
+    await controller.scan('000123'); // chỉ có số BIB, không có chữ ký
+    expect(controller.preview, isNotNull);
+    expect(commits, isEmpty);
+
+    await controller.scan(qr);
+    expect(commits, hasLength(1));
+    expect(controller.error, 'Ngoài giờ check-in');
+    expect(controller.entries.single.checkedIn, isFalse);
+
+    closed = false;
+    await controller.scan(qr);
+    expect(commits.last['qrPayload'], qr);
+    expect(controller.preview, isNull);
+    expect(controller.entries.single.checkedIn, isTrue);
+    expect(controller.lastResult!.data['idNumber'], '079123456789');
+    expect(
+      prefs.getKeys().any(
+        (key) => prefs.get(key).toString().contains('079123456789'),
+      ),
+      isFalse,
+    );
+    controller.dispose();
+  });
+
   test('Offline preview does not queue until staff verifies', () async {
     await seed();
     final repo = repository((_) => throw http.ClientException('offline'));

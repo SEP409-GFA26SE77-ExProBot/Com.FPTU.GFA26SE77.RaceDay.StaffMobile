@@ -16,6 +16,18 @@ class StaffAssignment {
   };
   String get status => data['status'] as String? ?? '';
   String? get stationLabel => data['stationLabel'] as String?;
+
+  /// Race-staff on duty "Xe chốt đoàn" (station `duty:broom`).
+  bool get isBroomWagon =>
+      data['stationId'] == 'duty:broom' ||
+      (data['stations'] is List &&
+          (data['stations'] as List).any(
+            (station) => station is Map && station['stationId'] == 'duty:broom',
+          ));
+
+  /// Only photographers and the broom wagon share GPS; other race-staff are
+  /// not tracked.
+  bool get sendsGps => role == 'photographer' || isBroomWagon;
   String? get eventDate => data['eventDate'] as String?;
   String? get endDate => data['endDate'] as String?;
   String? get startTime => data['startTime'] as String?;

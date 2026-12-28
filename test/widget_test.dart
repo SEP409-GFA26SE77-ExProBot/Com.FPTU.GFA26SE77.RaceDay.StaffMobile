@@ -77,7 +77,7 @@ class FakeRepository implements CheckInRepository {
   Future<CheckInPreview> preview(CheckInInput input) async => CheckInPreview({
     'registrationId': 'r1',
     'eventId': input.eventId,
-    'bibNumber': input.bib,
+    'bibNumber': input.offlineBib,
     'fullName': 'Nguyễn An',
     'idNumber': '079123456789',
     'status': 'confirmed',
@@ -91,7 +91,7 @@ class FakeRepository implements CheckInRepository {
     return CheckInResult({
       'registrationId': 'r1',
       'eventId': input.eventId,
-      'bibNumber': input.bib,
+      'bibNumber': input.offlineBib,
       'fullName': 'Nguyễn An',
       'status': 'confirmed',
       'alreadyCheckedIn': duplicate,
@@ -401,6 +401,29 @@ void main() {
     expect(find.byType(MobileScanner), findsOneWidget);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.text('Đã check-in trước đó'), findsOneWidget);
+    expect(repo.checkInCalls, 1);
+  });
+
+  testWidgets('Scanning a ticket QR checks in without a confirm press', (
+    tester,
+  ) async {
+    const ticket = '{"event_id":"event-1","bib":"000123","sig":"signed"}';
+    final repo = FakeRepository();
+    final c = await openCheckIn(tester, repo);
+
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, ticket);
+    expect(repo.checkInCalls, 1);
+    expect(c.entries.single.checkedIn, isTrue);
+    expect(find.text('Check-in thành công').hitTestable(), findsOneWidget);
+    expect(find.textContaining('CCCD: 079123456789'), findsOneWidget);
+    expect(find.text('Xác nhận check-in'), findsNothing);
+    expect(find.text('Xác nhận đã nhận kit').first.hitTestable(), findsOneWidget);
+
+    repo.duplicate = true;
+    await tapVisible(tester, 'Quét vé tiếp theo');
+    await readQr(tester, ticket);
     expect(find.text('Đã check-in trước đó'), findsOneWidget);
     expect(repo.checkInCalls, 1);
   });
@@ -748,8 +771,7 @@ void main() {
       expect(controller.entries.single.kitCollected, false);
       expect(find.textContaining('BIB 000123 · Nguyễn An'), findsOneWidget);
       final confirmKit = find.text('Xác nhận đã nhận kit').first;
-      await tester.ensureVisible(confirmKit);
-      await tester.pumpAndSettle();
+      expect(confirmKit.hitTestable(), findsOneWidget);
       await tester.tap(confirmKit);
       await tester.pumpAndSettle();
       await tapVisible(tester, 'Chụp ảnh');
