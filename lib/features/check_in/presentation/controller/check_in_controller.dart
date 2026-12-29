@@ -9,7 +9,12 @@ import '../../../staff/domain/staff_assignment_schedule.dart';
 class CheckInController extends ChangeNotifier {
   final CheckInRepository repository;
   final StaffEventSelectionStore? selectionStore;
-  CheckInController(this.repository, {this.selectionStore});
+  final bool Function()? canUseOperations;
+  CheckInController(
+    this.repository, {
+    this.selectionStore,
+    this.canUseOperations,
+  });
   bool _selectionRestored = false;
   List<StaffAssignment> assignments = [];
   List<CheckInEntry> entries = [];
@@ -28,6 +33,7 @@ class CheckInController extends ChangeNotifier {
   bool offline = false;
   bool initialized = false;
   bool _disposed = false;
+  bool get canOperate => canUseOperations?.call() ?? true;
 
   @override
   void notifyListeners() {
@@ -82,7 +88,7 @@ class CheckInController extends ChangeNotifier {
         }
       }
       _selectionRestored = !offline || selected != null;
-      if (!offline) {
+      if (!offline && (canUseOperations?.call() ?? true)) {
         offline = !await repository.synchronize(
           loaded.value.map((a) => a.eventId).toSet(),
         );
@@ -168,10 +174,23 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<void> _loadEntries() async {
-    final loaded = await repository.entries(selected!.eventId);
-    if (_disposed) return;
+    if (!(canUseOperations?.call() ?? true)) {
+      clearDutyData();
+      return;
+    }
+    final eventId = selected!.eventId;
+    final loaded = await repository.entries(eventId);
+    if (_disposed || !canOperate || selected?.eventId != eventId) return;
     entries = loaded.value;
     offline = offline || loaded.offline;
+  }
+
+  void clearDutyData() {
+    entries = [];
+    lastResult = null;
+    closeGroup();
+    cancelPreview();
+    notifyListeners();
   }
 
   void closeGroup() {
@@ -186,7 +205,7 @@ class CheckInController extends ChangeNotifier {
 
   Future<void> loadGroup(String id) async {
     final eventId = selected?.eventId;
-    if (_disposed || eventId == null) return;
+    if (_disposed || eventId == null || !canOperate) return;
     final version = ++_groupVersion;
     if (groupId != id) groupMembers = [];
     groupId = id;
@@ -196,6 +215,7 @@ class CheckInController extends ChangeNotifier {
     try {
       final loaded = await repository.groupMembers(eventId, id);
       if (_disposed ||
+          !canOperate ||
           version != _groupVersion ||
           selected?.eventId != eventId) {
         return;
@@ -219,7 +239,7 @@ class CheckInController extends ChangeNotifier {
     required bool fromQr,
     bool byIdNumber = false,
   }) async {
-    if (busy || selected == null || _disposed) return null;
+    if (busy || selected == null || _disposed || !canOperate) return null;
     cancelPreview();
     final eventId = selected!.eventId;
     final CheckInInput input;
@@ -241,7 +261,7 @@ class CheckInController extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await repository.preview(input);
-      if (_disposed) return null;
+      if (_disposed || !canOperate) return null;
       preview = result;
       _previewInput = input;
       offline = result.fromCache;
@@ -306,7 +326,9 @@ class CheckInController extends ChangeNotifier {
   /// Xác nhận trao kit qua mạng sau khi check-in đã được máy chủ ghi nhận.
   Future<bool> confirmKit(String registrationId, {List<int>? photo}) async {
     final eventId = selected?.eventId;
-    if (eventId == null || kitBusy != null || _disposed) return false;
+    if (eventId == null || kitBusy != null || _disposed || !canOperate) {
+      return false;
+    }
     final runner = preview?.registrationId == registrationId
         ? preview
         : [
@@ -330,7 +352,7 @@ class CheckInController extends ChangeNotifier {
         registrationId,
         handover: handover,
       );
-      if (_disposed) return false;
+      if (_disposed || !canOperate) return false;
       final value = at.toUtc().toIso8601String();
       entries = [
         for (final e in entries)
@@ -365,7 +387,7 @@ class CheckInController extends ChangeNotifier {
   }
 
   Future<CheckInResult?> _send(CheckInInput input) async {
-    if (busy || _disposed) return null;
+    if (busy || _disposed || !canOperate) return null;
     busy = true;
     error = null;
     lastResult = null;
@@ -374,7 +396,7 @@ class CheckInController extends ChangeNotifier {
     notifyListeners();
     try {
       final result = await repository.checkIn(input);
-      if (_disposed) return null;
+      if (_disposed || !canOperate) return null;
       lastResult = CheckInResult({...result.data, 'idNumber': ?idNumber});
       cancelPreview();
       offline = result.fromCache;

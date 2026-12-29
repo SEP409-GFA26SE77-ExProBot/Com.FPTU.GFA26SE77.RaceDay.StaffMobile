@@ -18,13 +18,17 @@ import 'package:staff_mobile/features/check_in/domain/check_in_models.dart';
 import 'package:staff_mobile/features/check_in/presentation/controller/check_in_controller.dart';
 
 const eventId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-const assignment = {
+final assignment = {
   'eventId': eventId,
   'eventName': 'RaceDay Marathon',
   'role': 'race-staff',
   'status': 'active',
   'stationLabel': 'Quầy check-in',
-  'eventDate': '2026-11-01',
+  'eventDate': DateTime.now()
+      .add(const Duration(days: 2))
+      .toIso8601String()
+      .split('T')
+      .first,
 };
 const runner = {
   'registrationId': 'registration-1',

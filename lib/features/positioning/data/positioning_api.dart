@@ -65,6 +65,14 @@ class PositioningApi {
     body: {'code': code},
   );
 
+  Future<bool> isCheckedIn(String eventId) async {
+    final result = await _api.get(
+      ApiEndpoints.positioning(eventId, 'check-in'),
+      token: token,
+    );
+    return result is Map && result['checkedIn'] == true;
+  }
+
   /// Sends an incident report to the organizer, with an optional photo.
   Future<void> submitReport(String eventId, StaffReportDraft draft) {
     final position = draft.position;

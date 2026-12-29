@@ -18,12 +18,19 @@ import '../../../check_in/presentation/screens/kit_support_screen.dart';
 import 'staff_event_selection_screen.dart';
 import '../../data/staff_event_selection_store.dart';
 import '../../../check_in/presentation/screens/staff_athletes_screen.dart';
+import '../../../positioning/presentation/position_tracking.dart';
 
 class StaffScreen extends StatefulWidget {
   final UserEntity user;
   final CheckInRepository? repository;
+  final PositionTracking? tracking;
 
-  const StaffScreen({super.key, required this.user, this.repository});
+  const StaffScreen({
+    super.key,
+    required this.user,
+    this.repository,
+    this.tracking,
+  });
 
   @override
   State<StaffScreen> createState() => _StaffScreenState();
@@ -35,6 +42,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   String? _startupError;
   bool _showAthletes = false;
   bool _showKitSupport = false;
+  bool _staffCheckedIn = false;
 
   @override
   void initState() {
@@ -55,6 +63,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       final controller = CheckInController(
         repository,
+        canUseOperations: () => _staffCheckedIn,
         selectionStore: StaffEventSelectionStore(
           preferences,
           widget.user.id ?? widget.user.username,
@@ -169,6 +178,16 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
           child: WorkspaceScaffold(
             title: 'Staff',
             user: widget.user,
+            tracking: widget.tracking,
+            requireStaffCheckIn: true,
+            onDutyChanged: (ready) {
+              _staffCheckedIn = ready;
+              if (ready) {
+                controller.refresh();
+              } else {
+                controller.clearDutyData();
+              }
+            },
             assignments: controller.assignments,
             selectedEventId: selected?.eventId,
             onRefresh: controller.busy || controller.kitBusy != null

@@ -1,3 +1,4 @@
+import 'duty_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -289,7 +290,9 @@ void main() {
     final c = CheckInController(repo);
     await c.refresh();
     await c.select(c.assignments.first);
+    c.entries = [CheckInEntry({...c.entries.single.data, 'checkedIn': true})];
     final sending = c.confirmKit('r-A');
+    expect(c.kitBusy, 'r-A');
     await c.select(c.assignments.last);
     expect(c.selected!.eventId, 'A');
     repo.kitGate!.complete(DateTime.utc(2026));
@@ -403,7 +406,11 @@ void main() {
       Future<void> show() async {
         await tester.pumpWidget(
           MaterialApp(
-            home: StaffScreen(user: user, repository: repo),
+            home: StaffScreen(
+              tracking: dutyTrackingFixture(),
+              user: user,
+              repository: repo,
+            ),
           ),
         );
         await tester.pumpAndSettle();
@@ -428,7 +435,7 @@ void main() {
       );
       expect(
         tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value,
-        isFalse,
+        isTrue,
       );
       await tester.pumpWidget(const SizedBox());
     },
