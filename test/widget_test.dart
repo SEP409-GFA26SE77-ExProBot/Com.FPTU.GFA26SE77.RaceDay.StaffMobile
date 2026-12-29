@@ -609,6 +609,13 @@ void main() {
       expect(find.text('Giải được phân công'), findsOneWidget);
       expect(find.text('Inactive assignment'), findsNothing);
       expect(repository.loadedEventIds, isEmpty);
+      expect(find.byTooltip('Mở menu RaceDay'), findsNothing);
+      expect(find.byTooltip('Thông tin nhân sự'), findsOneWidget);
+      expect(find.byTooltip('Đăng xuất'), findsOneWidget);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).first).drawer,
+        isNull,
+      );
 
       await tester.tap(find.text('Vào check-in').first);
       await tester.pumpAndSettle();
@@ -629,7 +636,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nhân sự giải chạy'), findsOneWidget);
       expect(find.text('Photographer only'), findsNothing);
-      await tester.tap(find.text('RaceDay Trail'));
+      expect(find.text('Đổi giải'), findsNothing);
+      expect(find.text('RaceDay Trail'), findsNothing);
+      tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.pumpAndSettle();
+      final nextEvent = find.text('Vào check-in').last;
+      await tester.ensureVisible(nextEvent);
+      await tester.pumpAndSettle();
+      await tester.tap(nextEvent);
       await tester.pumpAndSettle();
       expect(find.text('RaceDay Trail'), findsOneWidget);
       expect(find.text('RaceDay Marathon'), findsNothing);
@@ -665,13 +681,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<void> openProfile() async {
+      await tester.tap(find.byTooltip('Thông tin nhân sự'));
+      await tester.pumpAndSettle();
+
+      Future<void> openProfileInEvent() async {
         await tester.tap(find.byTooltip('Mở menu RaceDay'));
         await tester.pumpAndSettle();
         await tapVisible(tester, 'Thông tin nhân sự');
       }
 
-      await openProfile();
       expect(find.text('Nguyễn An'), findsOneWidget);
       expect(find.text('demo.staff'), findsOneWidget);
       expect(find.text('staff@example.test'), findsOneWidget);
@@ -683,7 +701,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tapVisible(tester, 'Vào check-in');
-      await openProfile();
+      await openProfileInEvent();
       await tester.ensureVisible(find.text('Quầy 1'));
       await tester.pumpAndSettle();
       expect(find.text('RaceDay Marathon'), findsOneWidget);

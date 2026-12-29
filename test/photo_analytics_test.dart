@@ -77,6 +77,22 @@ void main() {
               'role': 'photographer',
               'status': 'invited',
             },
+            {
+              'eventId': 'past-event',
+              'eventName': 'Past event',
+              'role': 'photographer',
+              'status': 'active',
+              'phase': 'past',
+            },
+            {
+              'eventId': 'expired-event',
+              'eventName': 'Expired event',
+              'role': 'photographer',
+              'status': 'active',
+              'phase': 'ongoing',
+              'eventDate': '2020-01-01',
+              'endDate': '2020-01-02',
+            },
           ]),
           200,
         );
@@ -106,6 +122,11 @@ void main() {
     expect(find.text('Thống kê ảnh'), findsNothing);
     expect(find.text('Staff only'), findsNothing);
     expect(find.text('Inactive event'), findsNothing);
+    expect(find.text('Past event'), findsNothing);
+    expect(find.text('Expired event'), findsNothing);
+    expect(find.byTooltip('Mở menu RaceDay'), findsNothing);
+    expect(find.byTooltip('Thông tin nhân sự'), findsOneWidget);
+    expect(find.byTooltip('Đăng xuất'), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Xem thống kê').first);
     await tester.pumpAndSettle();
     expect(find.text('Thử lại'), findsOneWidget);
@@ -147,7 +168,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Staff only'), findsNothing);
     expect(find.text('Inactive event'), findsNothing);
-    await tester.tap(find.text('RaceDay Trail'));
+    expect(find.text('Đổi giải'), findsNothing);
+    expect(find.text('RaceDay Trail'), findsNothing);
+    tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Chọn giải'));
+    await tester.pumpAndSettle();
+    expect(requests, isEmpty);
+    final nextEvent = find.widgetWithText(FilledButton, 'Xem thống kê').last;
+    await tester.ensureVisible(nextEvent);
+    await tester.pumpAndSettle();
+    await tester.tap(nextEvent);
     await tester.pumpAndSettle();
     expect(requests, hasLength(7));
     expect(

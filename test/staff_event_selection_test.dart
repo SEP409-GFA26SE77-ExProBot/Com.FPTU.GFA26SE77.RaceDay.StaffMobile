@@ -500,6 +500,73 @@ void main() {
     },
   );
 
+  for (final endedByDate in [false, true]) {
+    testWidgets('photographer leaves an ended event (date: $endedByDate)', (
+      tester,
+    ) async {
+      var ended = false;
+      final paths = <String>[];
+      final remote = PhotoAnalyticsRemoteDataSource(
+        token: 'test',
+        client: ApiClient(
+          client: MockClient((request) async {
+            paths.add(request.url.path);
+            return http.Response(
+              jsonEncode(
+                request.url.path.endsWith('/staff/me')
+                    ? [
+                        {
+                          ...assignment('A', role: 'photographer').data,
+                          if (ended && !endedByDate) 'phase': 'past',
+                          if (ended && endedByDate) ...{
+                            'eventDate': '2020-01-01',
+                            'endDate': '2020-01-02',
+                          },
+                        },
+                      ]
+                    : {'total': 1},
+              ),
+              200,
+              headers: {'content-type': 'application/json; charset=utf-8'},
+            );
+          }),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PhotoAnalyticsScreen(
+            user: const UserEntity(
+              username: 'photo',
+              role: 'Photographer',
+              token: 'test',
+            ),
+            remote: remote,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xem thống kê'));
+      await tester.pumpAndSettle();
+      ended = true;
+      paths.clear();
+      await tester.tap(find.byTooltip('Làm mới'));
+      await tester.pumpAndSettle();
+      expect(paths, ['/api/v1/event/staff/me']);
+      expect(find.text('Giải A'), findsNothing);
+      expect(find.text('Đã qua'), findsNothing);
+      expect(find.text('Thống kê ảnh'), findsNothing);
+      expect(
+        find.textContaining('Chưa có phân công Photographer'),
+        findsOneWidget,
+      );
+      expect(find.byTooltip('Mở menu RaceDay'), findsNothing);
+      expect(find.byTooltip('Thông tin nhân sự'), findsOneWidget);
+      expect(find.byTooltip('Đăng xuất'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets(
     'photographer chooses each session and returns to the list when an assignment is revoked',
     (tester) async {

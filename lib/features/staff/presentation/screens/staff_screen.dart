@@ -172,9 +172,6 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             onRefresh: controller.busy || controller.kitBusy != null
                 ? null
                 : controller.refresh,
-            onSelect: controller.busy || controller.kitBusy != null
-                ? null
-                : controller.select,
             onChooseEvent:
                 selected == null ||
                     controller.busy ||

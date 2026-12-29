@@ -67,7 +67,9 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     try {
       if (selection == null) {
         final assignments = sortStaffAssignments(
-          await widget.remote.assignments(),
+          (await widget.remote.assignments()).where(
+            (assignment) => staffAssignmentPhase(assignment) != 'past',
+          ),
         );
         if (!mounted) return;
         assignmentsLoaded = true;
@@ -80,7 +82,7 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
                 .firstOrNull;
             if (_selected == null) {
               _selectionNotice =
-                  'Giải đã chọn không còn được phân công. Vui lòng chọn giải khác.';
+                  'Giải đã chọn đã kết thúc hoặc bạn không còn được phân công. Vui lòng chọn giải khác.';
             }
           }
         });
@@ -135,7 +137,6 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
         assignments: _assignments,
         selectedEventId: selected?.eventId,
         onRefresh: _loading ? null : _load,
-        onSelect: _loading ? null : select,
         onChooseEvent: selected == null || _loading ? null : _clearSelection,
         onLogout: _logout,
         body: selected == null
