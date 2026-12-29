@@ -53,7 +53,9 @@ class CheckInController extends ChangeNotifier {
         loaded.value
             .where(
               (a) =>
-                  a.role == 'race-staff' && a.status.toLowerCase() == 'active',
+                  a.role == 'race-staff' &&
+                  a.status.toLowerCase() == 'active' &&
+                  staffAssignmentPhase(a) != 'past',
             )
             .toList(),
       );

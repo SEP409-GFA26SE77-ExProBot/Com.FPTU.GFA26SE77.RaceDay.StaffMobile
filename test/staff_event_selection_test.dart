@@ -311,11 +311,16 @@ void main() {
   );
 
   testWidgets(
-    'staff event selection groups schedules and remains usable after a saved assignment is removed',
+    'staff event selection shows ongoing and upcoming events but hides past events',
     (tester) async {
       final repo = _Repository()
         ..rows = [
           assignment('Past', phase: 'past'),
+          StaffAssignment({
+            ...assignment('Expired').data,
+            'eventDate': '2020-01-01',
+            'endDate': '2020-01-03',
+          }),
           assignment('Soon'),
           assignment('Now', phase: 'ongoing'),
         ];
@@ -337,16 +342,43 @@ void main() {
         find.text('01/01/2027 – 03/01/2027 · Xuất phát 06:30'),
         findsWidgets,
       );
-      await tester.scrollUntilVisible(
-        find.text('Đã qua'),
-        250,
-        scrollable: find.byType(Scrollable).first,
-      );
-      expect(find.text('Đã qua'), findsOneWidget);
+      expect(find.text('Giải Now'), findsOneWidget);
+      expect(find.text('Giải Soon'), findsOneWidget);
+      expect(find.text('Giải Past'), findsNothing);
+      expect(find.text('Giải Expired'), findsNothing);
+      expect(find.text('Đã qua'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       c.dispose();
     },
   );
+
+  testWidgets('staff event selection is empty when all events are past', (
+    tester,
+  ) async {
+    final store = StaffEventSelectionStore(
+      await SharedPreferences.getInstance(),
+      's',
+    );
+    await store.save('Past');
+    final repo = _Repository()..rows = [assignment('Past', phase: 'past')];
+    final c = CheckInController(repo, selectionStore: store);
+    await c.refresh();
+    expect(c.assignments, isEmpty);
+    expect(c.selected, isNull);
+    expect(store.eventId, isNull);
+    expect(repo.entryRequests, isEmpty);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: StaffEventSelectionScreen(controller: c)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Giải Past'), findsNothing);
+    expect(find.text('Đã qua'), findsNothing);
+    expect(find.textContaining('Chưa có phân công Staff'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    c.dispose();
+  });
 
   testWidgets(
     'StaffScreen restores its saved event on reopen without enabling GPS',
