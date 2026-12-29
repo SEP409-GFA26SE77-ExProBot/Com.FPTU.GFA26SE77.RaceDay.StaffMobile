@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/authentication/domain/entities/user_entity.dart';
@@ -25,6 +26,9 @@ class WorkspaceScaffold extends StatefulWidget {
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
+  final bool requireStaffCheckIn;
+  final ValueChanged<bool>? onDutyChanged;
+  final PositionTracking? tracking;
 
   const WorkspaceScaffold({
     super.key,
@@ -41,6 +45,9 @@ class WorkspaceScaffold extends StatefulWidget {
     this.onOpenKitSupport,
     this.kitSupportCount = 0,
     this.drawerNotices = const [],
+    this.requireStaffCheckIn = false,
+    this.onDutyChanged,
+    this.tracking,
   });
 
   @override
@@ -50,14 +57,21 @@ class WorkspaceScaffold extends StatefulWidget {
 class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     with WidgetsBindingObserver {
   late final PositionTracking _tracking;
+  Timer? _dutyTimer;
+  bool _lastDuty = false;
 
   @override
   void initState() {
     super.initState();
-    _tracking = PositionTracking(widget.user.token);
+    _tracking = widget.tracking ?? PositionTracking(widget.user.token);
+    _tracking.addListener(_dutyChanged);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null) _tracking.lifecycle(lifecycle);
     _selectTrackingEvent();
+    _dutyTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _tracking.refreshDuty(),
+    );
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -69,21 +83,50 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
 
   /// A user can hold several assignments at one event; GPS is shared when any
   /// of them is a photographer or the broom wagon.
-  void _selectTrackingEvent() => _tracking.selectEvent(
-    widget.selectedEventId,
-    sendsGps: widget.assignments.any(
-      (assignment) =>
-          assignment.eventId == widget.selectedEventId && assignment.sendsGps,
-    ),
-  );
+  void _selectTrackingEvent() {
+    final changed = _tracking.eventId != widget.selectedEventId;
+    _tracking.selectEvent(
+      widget.selectedEventId,
+      sendsGps: widget.assignments.any(
+        (assignment) =>
+            assignment.eventId == widget.selectedEventId && assignment.sendsGps,
+      ),
+    );
+    if (changed) {
+      _dutyChanged();
+      unawaited(_tracking.refreshDuty());
+    }
+  }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) =>
-      _tracking.lifecycle(state);
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _tracking.lifecycle(state);
+    if (state == AppLifecycleState.resumed) unawaited(_tracking.refreshDuty());
+  }
+
+  void _dutyChanged() {
+    final ready = _tracking.checkedIn && !_tracking.checkoutPending;
+    if (_lastDuty == ready) return;
+    _lastDuty = ready;
+    final eventId = widget.selectedEventId;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && widget.selectedEventId == eventId) {
+        if (!ready) {
+          final owner = ModalRoute.of(context);
+          if (owner != null) {
+            Navigator.of(context).popUntil((route) => route == owner);
+          }
+        }
+        widget.onDutyChanged?.call(ready);
+      }
+    });
+  }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _dutyTimer?.cancel();
+    _tracking.removeListener(_dutyChanged);
     _tracking.dispose();
     super.dispose();
   }
@@ -157,11 +200,11 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   /// organizer's code is accepted.
   Future<void> _toggleCheckIn(bool enabled) async {
     if (!enabled) {
-      _tracking.checkOut();
+      await _tracking.checkOut();
       return;
     }
     final eventId = widget.selectedEventId;
-    if (eventId == null) return;
+    if (eventId == null || _tracking.checkoutPending) return;
     final eventName = widget.assignments
         .where((assignment) => assignment.eventId == eventId)
         .map((assignment) => assignment.eventName)
@@ -180,7 +223,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   }
 
   Future<void> _openReport() async {
-    if (widget.selectedEventId == null) return;
+    if (widget.selectedEventId == null || !_tracking.checkedIn) return;
     final sent = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => StaffReportScreen(
@@ -205,211 +248,294 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      automaticallyImplyLeading: false,
-      leading: widget.onChooseEvent == null
-          ? null
-          : IconButton(
-              tooltip: 'Chọn giải',
-              onPressed: widget.onChooseEvent,
-              icon: const Icon(Icons.arrow_back),
-            ),
-      centerTitle: false,
-      titleSpacing: 8,
-      title: widget.selectedEventId == null
-          ? const FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: BrandLogo(),
-            )
-          : Builder(
-              builder: (context) => Tooltip(
-                message: 'Mở menu RaceDay',
-                child: TextButton(
-                  onPressed: Scaffold.of(context).openDrawer,
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.menu_rounded, color: AppColors.textSecondary),
-                      SizedBox(width: 10),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: BrandLogo(),
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _tracking,
+    builder: (context, _) => Scaffold(
+      appBar: AppBar(
+        automaticallyImplyLeading: false,
+        leading: widget.onChooseEvent == null
+            ? null
+            : IconButton(
+                tooltip: 'Chọn giải',
+                onPressed: widget.onChooseEvent,
+                icon: const Icon(Icons.arrow_back),
+              ),
+        centerTitle: false,
+        titleSpacing: 8,
+        title: widget.selectedEventId == null
+            ? const FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: BrandLogo(),
+              )
+            : Builder(
+                builder: (context) => Tooltip(
+                  message: 'Mở menu RaceDay',
+                  child: TextButton(
+                    onPressed: Scaffold.of(context).openDrawer,
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.menu_rounded,
+                          color: AppColors.textSecondary,
                         ),
+                        SizedBox(width: 10),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            alignment: Alignment.centerLeft,
+                            child: BrandLogo(),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+        actions: [
+          if (widget.selectedEventId == null) ...[
+            IconButton(
+              tooltip: 'Thông tin nhân sự',
+              onPressed: _openProfile,
+              icon: const Icon(Icons.badge_outlined),
+            ),
+            IconButton(
+              tooltip: 'Đăng xuất',
+              onPressed: widget.onLogout,
+              icon: const Icon(Icons.logout),
+            ),
+          ] else
+            IconButton(
+              tooltip: 'Báo cáo sự cố',
+              onPressed: _tracking.checkedIn ? _openReport : null,
+              icon: const Icon(Icons.report_outlined),
+            ),
+          IconButton(
+            tooltip: 'Làm mới',
+            onPressed: widget.onRefresh,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      drawer: widget.selectedEventId == null
+          ? null
+          : Drawer(
+              child: SafeArea(
+                child: Builder(
+                  builder: (context) => ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      _eventHeader(),
+                      const SizedBox(height: 12),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
+                          leading: const Icon(Icons.badge_outlined),
+                          title: const Text('Thông tin nhân sự'),
+                          subtitle: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                widget.user.fullName ?? widget.user.username,
+                              ),
+                              Text(_selected?.roleLabel ?? widget.title),
+                            ],
+                          ),
+                          isThreeLine: true,
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () {
+                            Scaffold.of(context).closeDrawer();
+                            _openProfile();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (widget.onOpenAthletes != null) ...[
+                              ListTile(
+                                leading: const Icon(Icons.groups_outlined),
+                                title: const Text('Danh sách VĐV'),
+                                enabled: _tracking.checkedIn,
+                                onTap: !_tracking.checkedIn
+                                    ? null
+                                    : () {
+                                        Scaffold.of(context).closeDrawer();
+                                        widget.onOpenAthletes!();
+                                      },
+                              ),
+                              ListTile(
+                                leading: const Icon(Icons.qr_code_scanner),
+                                title: const Text('Check-in runner'),
+                                enabled:
+                                    _tracking.checkedIn &&
+                                    widget.onOpenRunnerCheckIn != null,
+                                onTap: !_tracking.checkedIn
+                                    ? null
+                                    : () {
+                                        Scaffold.of(context).closeDrawer();
+                                        widget.onOpenRunnerCheckIn?.call();
+                                      },
+                              ),
+                            ],
+                            if (widget.onOpenKitSupport != null)
+                              ListTile(
+                                leading: const Icon(Icons.inventory_2_outlined),
+                                title: Text(
+                                  'Hỗ trợ kit (${widget.kitSupportCount})',
+                                ),
+                                enabled: _tracking.checkedIn,
+                                onTap: !_tracking.checkedIn
+                                    ? null
+                                    : () {
+                                        Scaffold.of(context).closeDrawer();
+                                        widget.onOpenKitSupport!();
+                                      },
+                              ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListenableBuilder(
+                              listenable: _tracking,
+                              builder: (context, _) => SwitchListTile(
+                                secondary: const Icon(Icons.my_location),
+                                title: const Text('Check-in'),
+                                subtitle: Text(
+                                  widget.selectedEventId == null
+                                      ? 'Chọn giải để check-in.'
+                                      : _tracking.status ??
+                                            (_tracking.requesting
+                                                ? 'Đang xin quyền vị trí…'
+                                                : _tracking.enabled
+                                                ? 'Đang lấy vị trí GPS…'
+                                                : _tracking.sendsGps
+                                                ? 'Quét QR của BTC để check-in và chia sẻ vị trí.'
+                                                : 'Quét QR của BTC để check-in.'),
+                                ),
+                                value: _tracking.checkedIn,
+                                onChanged:
+                                    widget.selectedEventId == null ||
+                                        _tracking.requesting ||
+                                        _tracking.checkoutPending
+                                    ? null
+                                    : (enabled) => _toggleCheckIn(enabled),
+                              ),
+                            ),
+                            const Divider(height: 1, indent: 16, endIndent: 16),
+                            ListTile(
+                              leading: const Icon(Icons.report_outlined),
+                              title: const Text('Báo cáo'),
+                              subtitle: const Text(
+                                'Gửi sự cố tới Ban tổ chức.',
+                              ),
+                              enabled: _tracking.checkedIn,
+                              onTap: !_tracking.checkedIn
+                                  ? null
+                                  : () {
+                                      Scaffold.of(context).closeDrawer();
+                                      _openReport();
+                                    },
+                            ),
+                          ],
+                        ),
+                      ),
+                      for (final notice in widget.drawerNotices)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: notice,
+                        ),
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.logout),
+                        label: const Text('Đăng xuất'),
+                        onPressed: widget.onLogout == null
+                            ? null
+                            : () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onLogout!();
+                              },
                       ),
                     ],
                   ),
                 ),
               ),
             ),
-      actions: [
-        if (widget.selectedEventId == null) ...[
-          IconButton(
-            tooltip: 'Thông tin nhân sự',
-            onPressed: _openProfile,
-            icon: const Icon(Icons.badge_outlined),
-          ),
-          IconButton(
-            tooltip: 'Đăng xuất',
-            onPressed: widget.onLogout,
-            icon: const Icon(Icons.logout),
-          ),
-        ] else
-          IconButton(
-            tooltip: 'Báo cáo sự cố',
-            onPressed: _openReport,
-            icon: const Icon(Icons.report_outlined),
-          ),
-        IconButton(
-          tooltip: 'Làm mới',
-          onPressed: widget.onRefresh,
-          icon: const Icon(Icons.refresh),
-        ),
-      ],
-    ),
-    drawer: widget.selectedEventId == null
-        ? null
-        : Drawer(
-            child: SafeArea(
-              child: Builder(
-                builder: (context) => ListView(
-                  padding: const EdgeInsets.all(12),
-                  children: [
-                    _eventHeader(),
-                    const SizedBox(height: 12),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        leading: const Icon(Icons.badge_outlined),
-                        title: const Text('Thông tin nhân sự'),
-                        subtitle: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(widget.user.fullName ?? widget.user.username),
-                            Text(_selected?.roleLabel ?? widget.title),
-                          ],
+      body: Stack(
+        children: [
+          Positioned.fill(
+            child:
+                widget.selectedEventId != null &&
+                    widget.requireStaffCheckIn &&
+                    !_tracking.checkedIn
+                ? _dutyGate()
+                : Column(
+                    children: [
+                      if (widget.selectedEventId != null &&
+                          !_tracking.checkedIn)
+                        Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: StatusPanel(
+                            message:
+                                _tracking.status ??
+                                'Điểm danh nhân sự trước khi sử dụng nghiệp vụ của giải.',
+                            icon: Icons.badge_outlined,
+                            action: TextButton(
+                              onPressed: _tracking.checkoutPending
+                                  ? _tracking.checkOut
+                                  : () => _toggleCheckIn(true),
+                              child: Text(
+                                _tracking.checkoutPending
+                                    ? 'Thử tắt check-in lại'
+                                    : 'Quét QR của BTC',
+                              ),
+                            ),
+                          ),
                         ),
-                        isThreeLine: true,
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Scaffold.of(context).closeDrawer();
-                          _openProfile();
-                        },
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Card(
-                      clipBehavior: Clip.antiAlias,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          if (widget.onOpenAthletes != null) ...[
-                            ListTile(
-                              leading: const Icon(Icons.groups_outlined),
-                              title: const Text('Danh sách VĐV'),
-                              enabled: widget.selectedEventId != null,
-                              onTap: widget.selectedEventId == null
-                                  ? null
-                                  : () {
-                                      Scaffold.of(context).closeDrawer();
-                                      widget.onOpenAthletes!();
-                                    },
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.qr_code_scanner),
-                              title: const Text('Check-in runner'),
-                              enabled:
-                                  widget.selectedEventId != null &&
-                                  widget.onOpenRunnerCheckIn != null,
-                              onTap: widget.selectedEventId == null
-                                  ? null
-                                  : () {
-                                      Scaffold.of(context).closeDrawer();
-                                      widget.onOpenRunnerCheckIn?.call();
-                                    },
-                            ),
-                          ],
-                          if (widget.onOpenKitSupport != null)
-                            ListTile(
-                              leading: const Icon(Icons.inventory_2_outlined),
-                              title: Text(
-                                'Hỗ trợ kit (${widget.kitSupportCount})',
-                              ),
-                              onTap: () {
-                                Scaffold.of(context).closeDrawer();
-                                widget.onOpenKitSupport!();
-                              },
-                            ),
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                          ListenableBuilder(
-                            listenable: _tracking,
-                            builder: (context, _) => SwitchListTile(
-                              secondary: const Icon(Icons.my_location),
-                              title: const Text('Check-in'),
-                              subtitle: Text(
-                                widget.selectedEventId == null
-                                    ? 'Chọn giải để check-in.'
-                                    : _tracking.status ??
-                                          (_tracking.requesting
-                                              ? 'Đang xin quyền vị trí…'
-                                              : _tracking.enabled
-                                              ? 'Đang lấy vị trí GPS…'
-                                              : _tracking.sendsGps
-                                              ? 'Quét QR của BTC để check-in và chia sẻ vị trí.'
-                                              : 'Quét QR của BTC để check-in.'),
-                              ),
-                              value: _tracking.enabled,
-                              onChanged:
-                                  widget.selectedEventId == null ||
-                                      _tracking.requesting
-                                  ? null
-                                  : (enabled) => _toggleCheckIn(enabled),
-                            ),
-                          ),
-                          const Divider(height: 1, indent: 16, endIndent: 16),
-                          ListTile(
-                            leading: const Icon(Icons.report_outlined),
-                            title: const Text('Báo cáo'),
-                            subtitle: const Text('Gửi sự cố tới Ban tổ chức.'),
-                            enabled: widget.selectedEventId != null,
-                            onTap: () {
-                              Scaffold.of(context).closeDrawer();
-                              _openReport();
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    for (final notice in widget.drawerNotices)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 12),
-                        child: notice,
-                      ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Đăng xuất'),
-                      onPressed: widget.onLogout == null
-                          ? null
-                          : () {
-                              Scaffold.of(context).closeDrawer();
-                              widget.onLogout!();
-                            },
-                    ),
-                  ],
-                ),
-              ),
-            ),
+                      Expanded(child: widget.body),
+                    ],
+                  ),
           ),
-    body: Stack(
-      children: [
-        Positioned.fill(child: widget.body),
-        Positioned(top: 0, left: 0, right: 0, child: _trackingNotices()),
-      ],
+          Positioned(top: 0, left: 0, right: 0, child: _trackingNotices()),
+        ],
+      ),
     ),
+  );
+
+  Widget _dutyGate() => StaffContent(
+    children: [
+      _eventHeader(),
+      const SizedBox(height: 16),
+      StatusPanel(
+        title: 'Check-in nhân sự',
+        message:
+            _tracking.status ?? 'Bạn cần check-in nhân sự để bắt đầu làm việc.',
+        icon: Icons.badge_outlined,
+      ),
+      const SizedBox(height: 12),
+      FilledButton.icon(
+        onPressed: _tracking.requesting
+            ? null
+            : () => _tracking.checkoutPending
+                  ? _tracking.checkOut()
+                  : _toggleCheckIn(true),
+        icon: const Icon(Icons.qr_code_scanner),
+        label: Text(
+          _tracking.checkoutPending
+              ? 'Thử tắt check-in lại'
+              : 'Quét QR của BTC',
+        ),
+      ),
+      OutlinedButton.icon(
+        onPressed: _tracking.refreshDuty,
+        icon: const Icon(Icons.refresh),
+        label: const Text('Kiểm tra điểm danh'),
+      ),
+      const Text(
+        'Mở QR tại Quản lý nhân sự trên màn hình của BTC. Điểm danh xong mới dùng được nghiệp vụ của giải.',
+      ),
+    ],
   );
 }

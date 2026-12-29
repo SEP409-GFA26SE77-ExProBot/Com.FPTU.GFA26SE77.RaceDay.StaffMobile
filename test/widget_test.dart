@@ -1,3 +1,4 @@
+import 'duty_fixture.dart';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -591,6 +592,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: StaffScreen(
+            tracking: dutyTrackingFixture(),
             user: const UserEntity(
               username: 'staff',
               role: 'Race-staff',
@@ -668,6 +670,7 @@ void main() {
         MaterialApp(
           theme: AppTheme.lightTheme,
           home: StaffScreen(
+            tracking: dutyTrackingFixture(),
             user: const UserEntity(
               username: 'demo.staff',
               fullName: 'Nguyễn An',
@@ -722,6 +725,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: StaffScreen(
+          tracking: dutyTrackingFixture(),
           user: const UserEntity(
             username: 'staff',
             role: 'Race-staff',
@@ -751,6 +755,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: StaffScreen(
+            tracking: dutyTrackingFixture(),
             user: const UserEntity(
               username: 'staff',
               role: 'Race-staff',

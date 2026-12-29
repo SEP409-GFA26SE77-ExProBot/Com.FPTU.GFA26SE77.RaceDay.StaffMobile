@@ -95,6 +95,7 @@ class _KitSupportScreenState extends State<KitSupportScreen> {
   bool resolved = false, loading = false, refreshing = false;
   String? error;
   bool get valid =>
+      widget.controller.canOperate &&
       widget.controller.selected?.eventId == widget.assignment.eventId;
   @override
   void initState() {

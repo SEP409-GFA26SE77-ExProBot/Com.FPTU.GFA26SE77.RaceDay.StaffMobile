@@ -1,3 +1,4 @@
+import 'duty_fixture.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -415,6 +416,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: StaffScreen(
+            tracking: dutyTrackingFixture(),
             user: const UserModel(
               id: 'staff',
               username: 'staff',

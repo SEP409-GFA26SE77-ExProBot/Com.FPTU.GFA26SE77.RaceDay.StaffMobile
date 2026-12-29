@@ -11,7 +11,8 @@ import '../data/positioning_api.dart';
 class PositionTracking extends ChangeNotifier {
   final PositioningApi _api;
 
-  PositionTracking(String token) : _api = PositioningApi(token);
+  PositionTracking(String token, {PositioningApi? api})
+    : _api = api ?? PositioningApi(token);
 
   static const _interval = Duration(seconds: 5);
   static const _minGap = Duration(milliseconds: 4500);
@@ -25,6 +26,16 @@ class PositionTracking extends ChangeNotifier {
   bool _sending = false;
   int _generation = 0;
   bool enabled = false;
+  bool checkedIn = false;
+  bool checkoutPending = false;
+  int _dutyVersion = 0;
+  bool _disposed = false;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
   bool requesting = false;
   String? status;
 
@@ -51,6 +62,9 @@ class PositionTracking extends ChangeNotifier {
     _broomTimer?.cancel();
     broomArrival = null;
     _eventId = eventId;
+    _dutyVersion++;
+    checkedIn = false;
+    checkoutPending = false;
     _sendsGps = sendsGps;
     _connectAlerts();
   }
@@ -75,7 +89,9 @@ class PositionTracking extends ChangeNotifier {
   }
 
   Future<void> start() async {
-    if (requesting || enabled || !_foreground || _eventId == null) return;
+    if (!checkedIn || requesting || enabled || !_foreground || _eventId == null) {
+      return;
+    }
     if (!_sendsGps) {
       enabled = true;
       status = 'Đã check-in.';
@@ -126,23 +142,67 @@ class PositionTracking extends ChangeNotifier {
   Future<void> checkIn(String code) async {
     final eventId = _eventId;
     if (eventId == null) throw AppException('Chọn giải trước khi check-in.');
+    final version = ++_dutyVersion;
     await _api.checkIn(eventId, code);
+    if (_disposed || _eventId != eventId || version != _dutyVersion) return;
+    checkedIn = true;
+    status = 'Đã check-in nhân sự.';
+    notifyListeners();
   }
 
-  /// Sends an incident report to the organizer. Check-in is not required.
+  Future<void> refreshDuty() async {
+    final eventId = _eventId;
+    if (eventId == null) return;
+    if (checkoutPending) {
+      await checkOut();
+      return;
+    }
+    final version = _dutyVersion;
+    try {
+      final active = await _api.isCheckedIn(eventId);
+      if (_disposed || _eventId != eventId || version != _dutyVersion) return;
+      checkedIn = active;
+      if (!active) {
+        stop(message: 'Bạn cần check-in nhân sự để bắt đầu làm việc.');
+      } else if (!enabled) {
+        status = 'Đã check-in nhân sự.';
+      }
+    } catch (_) {
+      if (_disposed || _eventId != eventId || version != _dutyVersion) return;
+      checkedIn = false;
+      stop(
+        message: 'Chưa xác minh được điểm danh. Kiểm tra kết nối và thử lại.',
+      );
+    }
+    notifyListeners();
+  }
+
+  /// Sends an incident report after staff attendance is confirmed.
   Future<void> submitReport(StaffReportDraft draft) {
     final eventId = _eventId;
     if (eventId == null) throw AppException('Chọn giải trước khi báo cáo.');
+    if (!checkedIn || checkoutPending) {
+      throw AppException('Bạn cần check-in nhân sự trước khi báo cáo.');
+    }
     return _api.submitReport(eventId, draft);
   }
 
   /// Turns Check-in off: stops GPS and ends the check-in on the server.
-  void checkOut() {
+  Future<void> checkOut() async {
     final eventId = _eventId;
+    _dutyVersion++;
+    checkedIn = false;
+    checkoutPending = true;
     stop();
-    if (eventId != null) {
-      unawaited(_api.checkOut(eventId).catchError((Object _) {}));
+    try {
+      if (eventId != null) await _api.checkOut(eventId);
+      if (_eventId == eventId) checkoutPending = false;
+    } catch (_) {
+      if (_eventId == eventId) {
+        status = 'Chưa tắt check-in trên máy chủ. Kết nối mạng để thử lại.';
+      }
     }
+    notifyListeners();
   }
 
   void stop({String? message}) {
@@ -245,6 +305,7 @@ class PositionTracking extends ChangeNotifier {
     } on AppException catch (error) {
       if (generation != _generation) return;
       if (error.statusCode == 401 || error.statusCode == 403) {
+        checkedIn = false;
         stop(message: error.message);
       } else {
         status = error.message;
@@ -301,6 +362,8 @@ class PositionTracking extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+    _dutyVersion++;
     _broomTimer?.cancel();
     _generation++;
     enabled = false;

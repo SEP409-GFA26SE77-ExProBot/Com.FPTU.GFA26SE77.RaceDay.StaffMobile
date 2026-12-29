@@ -32,6 +32,7 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
   bool loading = false, wasRefreshing = false;
   String? error;
   bool get valid =>
+      widget.controller.canOperate &&
       widget.controller.selected?.eventId == widget.assignment.eventId;
   @override
   void initState() {
