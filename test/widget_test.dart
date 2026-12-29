@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:staff_mobile/core/errors/app_exceptions.dart';
 import 'package:staff_mobile/core/theme/app_theme.dart';
 import 'package:staff_mobile/features/authentication/domain/entities/user_entity.dart';
 import 'package:staff_mobile/features/authentication/presentation/screens/login_screen.dart';
@@ -21,6 +22,16 @@ class FakeRepository implements CheckInRepository {
   int checkInCalls = 0;
   int kitConfirmCalls = 0;
   List<int>? kitPhoto;
+  AppException? kitPhotoError;
+  final photoRequests = <String>[];
+
+  @override
+  Future<Uint8List> kitPhotoBytes(String registrationId) async {
+    photoRequests.add(registrationId);
+    if (kitPhotoError case final error?) throw error;
+    return Uint8List.fromList(kitPhoto ?? []);
+  }
+
   final loadedEventIds = <String>[];
   List<StaffAssignment> assignedEvents = [
     StaffAssignment({
@@ -115,6 +126,18 @@ class FakeRepository implements CheckInRepository {
   Future<List<PendingCheckIn>> pending() async => [];
   @override
   Future<bool> synchronize(Set<String> activeEventIds) async => true;
+}
+
+class CollectedKitFixture extends FakeRepository {
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async => Loaded([
+    for (final row in (await super.entries(eventId)).value)
+      CheckInEntry({
+        ...row.data,
+        'checkedIn': true,
+        'kitCollectedAtUtc': '2026-10-22T02:31:00Z',
+      }),
+  ]);
 }
 
 class GroupRepositoryFixture extends FakeRepository {
@@ -586,6 +609,13 @@ void main() {
       expect(find.text('Giải được phân công'), findsOneWidget);
       expect(find.text('Inactive assignment'), findsNothing);
       expect(repository.loadedEventIds, isEmpty);
+      expect(find.byTooltip('Mở menu RaceDay'), findsNothing);
+      expect(find.byTooltip('Thông tin nhân sự'), findsOneWidget);
+      expect(find.byTooltip('Đăng xuất'), findsOneWidget);
+      expect(
+        tester.widget<Scaffold>(find.byType(Scaffold).first).drawer,
+        isNull,
+      );
 
       await tester.tap(find.text('Vào check-in').first);
       await tester.pumpAndSettle();
@@ -606,7 +636,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Nhân sự giải chạy'), findsOneWidget);
       expect(find.text('Photographer only'), findsNothing);
-      await tester.tap(find.text('RaceDay Trail'));
+      expect(find.text('Đổi giải'), findsNothing);
+      expect(find.text('RaceDay Trail'), findsNothing);
+      tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.pumpAndSettle();
+      final nextEvent = find.text('Vào check-in').last;
+      await tester.ensureVisible(nextEvent);
+      await tester.pumpAndSettle();
+      await tester.tap(nextEvent);
       await tester.pumpAndSettle();
       expect(find.text('RaceDay Trail'), findsOneWidget);
       expect(find.text('RaceDay Marathon'), findsNothing);
@@ -642,13 +681,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      Future<void> openProfile() async {
+      await tester.tap(find.byTooltip('Thông tin nhân sự'));
+      await tester.pumpAndSettle();
+
+      Future<void> openProfileInEvent() async {
         await tester.tap(find.byTooltip('Mở menu RaceDay'));
         await tester.pumpAndSettle();
         await tapVisible(tester, 'Thông tin nhân sự');
       }
 
-      await openProfile();
       expect(find.text('Nguyễn An'), findsOneWidget);
       expect(find.text('demo.staff'), findsOneWidget);
       expect(find.text('staff@example.test'), findsOneWidget);
@@ -660,7 +701,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       await tapVisible(tester, 'Vào check-in');
-      await openProfile();
+      await openProfileInEvent();
       await tester.ensureVisible(find.text('Quầy 1'));
       await tester.pumpAndSettle();
       expect(find.text('RaceDay Marathon'), findsOneWidget);
@@ -759,6 +800,7 @@ void main() {
       expect(find.text('BIB 000123 · Nguyễn An'), findsOneWidget);
       expect(repository.checkInCalls, 0);
       expect(repository.kitConfirmCalls, 0);
+      expect(find.text('Xem ảnh xác nhận'), findsNothing);
       expect(find.text('Xác nhận đã nhận kit'), findsNothing);
       expect(controller.entries.single.checkedIn, false);
       await tester.ensureVisible(find.text('Xác nhận check-in'));
@@ -784,6 +826,13 @@ void main() {
       expect(controller.entries.single.kitCollected, true);
       expect(controller.lastResult!.kitCollected, true);
       expect(find.text('Xác nhận đã nhận kit'), findsNothing);
+      await tapVisible(tester, 'Xem ảnh xác nhận');
+      expect(repository.photoRequests, ['r1']);
+      expect(find.text('Ảnh xác nhận trao kit'), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(find.byType(Image), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, 'Đóng').last);
+      await tester.pumpAndSettle();
       repository.duplicate = true;
       await tester.enterText(
         find.widgetWithText(TextField, 'Số BIB'),
@@ -801,6 +850,50 @@ void main() {
       controller.dispose();
     },
   );
+  for (final failure in [
+    null,
+    AppException('Not found', 404),
+    NetworkException('Không tải được ảnh. Vui lòng kiểm tra kết nối mạng.'),
+  ]) {
+    testWidgets('Previously collected kit photo opens with $failure', (
+      tester,
+    ) async {
+      final repo = CollectedKitFixture()..kitPhotoError = failure;
+      final photo = await KitCameraFixture().pickImage(
+        source: ImageSource.camera,
+      );
+      repo.kitPhoto = await photo!.readAsBytes();
+      final controller = await openCheckIn(tester, repo);
+      await tester.scrollUntilVisible(
+        find.text('Xem ảnh xác nhận'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tapVisible(tester, 'Xem ảnh xác nhận');
+      expect(repo.photoRequests, ['r1']);
+      if (failure == null) {
+        expect(find.byType(InteractiveViewer), findsOneWidget);
+        expect(find.byType(Image), findsOneWidget);
+      } else {
+        expect(
+          find.text(
+            failure.statusCode == 404
+                ? 'Ảnh xác nhận không có hoặc đã hết thời gian lưu trữ.'
+                : failure.message,
+          ),
+          findsOneWidget,
+        );
+        expect(find.byType(Image), findsNothing);
+      }
+      await tester.tap(find.widgetWithText(TextButton, 'Đóng'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(controller.entries.single.kitCollected, isTrue);
+      expect(repo.kitConfirmCalls, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'Kit pickup after check-in on a narrow phone has no proxy or outside-window option',
     (tester) async {

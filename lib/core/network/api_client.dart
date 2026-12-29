@@ -26,6 +26,28 @@ class ApiClient {
   Future<dynamic> delete(String url, {String? token}) =>
       _request('DELETE', url, token: token);
 
+  Future<Uint8List> imageBytes(String url, {required String token}) async {
+    try {
+      final response = await _client
+          .get(Uri.parse(url), headers: _headers(token))
+          .timeout(const Duration(seconds: 25));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        _handleResponse(response, authenticated: true);
+      }
+      if (response.bodyBytes.isEmpty ||
+          !(response.headers['content-type'] ?? '').startsWith('image/')) {
+        throw AppException('Không nhận được ảnh hợp lệ từ máy chủ.');
+      }
+      return response.bodyBytes;
+    } on TimeoutException {
+      throw NetworkException('Tải ảnh quá lâu. Vui lòng thử lại.');
+    } on http.ClientException {
+      throw NetworkException(
+        'Không tải được ảnh. Vui lòng kiểm tra kết nối mạng.',
+      );
+    }
+  }
+
   Future<dynamic> _request(
     String method,
     String url, {

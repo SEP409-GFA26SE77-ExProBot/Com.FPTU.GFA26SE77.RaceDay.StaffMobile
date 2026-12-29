@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -102,6 +103,102 @@ void main() {
         client: MockClient((request) async => handler(request)),
       ),
     ),
+  );
+
+  test('Kit photo fetch uses the authenticated binary endpoint', () async {
+    final token = (await session.getSavedUser())!.token;
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+    );
+    final repo = repository((request) {
+      expect(request.method, 'GET');
+      expect(
+        request.url.path,
+        '/api/v1/event/registrations/registration-1/kit/photo',
+      );
+      expect(request.headers['Authorization'], 'Bearer $token');
+      return http.Response.bytes(
+        bytes,
+        200,
+        headers: {'content-type': 'image/png'},
+      );
+    });
+    expect(await repo.kitPhotoBytes('registration-1'), bytes);
+  });
+
+  test('Kit photo fetch preserves not found and session expiration', () async {
+    var expired = 0;
+    ApiClient.onSessionExpired = () => expired++;
+    for (final status in [404, 401]) {
+      final repo = repository((_) => response({}, status));
+      await expectLater(
+        repo.kitPhotoBytes('registration-1'),
+        throwsA(
+          isA<AppException>().having((e) => e.statusCode, 'status', status),
+        ),
+      );
+    }
+    expect(expired, 1);
+  });
+
+  test(
+    'Kit photo fetch rejects a non-image response and network failure',
+    () async {
+      await expectLater(
+        repository(
+          (_) => response({'error': 'not an image'}),
+        ).kitPhotoBytes('registration-1'),
+        throwsA(isA<AppException>()),
+      );
+      await expectLater(
+        repository(
+          (_) => throw http.ClientException('offline'),
+        ).kitPhotoBytes('registration-1'),
+        throwsA(isA<NetworkException>()),
+      );
+    },
+  );
+
+  test(
+    'Kit support wire uses authenticated multipart and separate photo URL',
+    () async {
+      final token = (await session.getSavedUser())!.token;
+      final repo = repository((request) {
+        expect(request.headers['Authorization'], 'Bearer $token');
+        if (request.url.path.endsWith('/resolve')) {
+          expect(request.method, 'POST');
+          expect(request.url.queryParameters['eventId'], eventId);
+          expect(request.body, contains('name="outcome"'));
+          expect(request.body, contains('supplemented'));
+          expect(request.body, contains('name="file"'));
+          return response({'status': 'resolved'});
+        }
+        expect(request.method, 'GET');
+        expect(
+          request.url.path,
+          '/api/v1/event/registrations/registration-1/kit-support/photo',
+        );
+        return http.Response.bytes(
+          [137, 80, 78, 71],
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      });
+      final result = await repo.remote.resolveKitSupport(
+        eventId,
+        'registration-1',
+        'supplemented',
+        'Đã trao áo',
+        photo: Uint8List.fromList([1, 2, 3]),
+      );
+      expect(result['status'], 'resolved');
+      expect(await repo.remote.kitResolutionPhoto('registration-1'), [
+        137,
+        80,
+        78,
+        71,
+      ]);
+    },
   );
 
   Future<void> seed() async {

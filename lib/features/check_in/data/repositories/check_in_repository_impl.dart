@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../../../../core/errors/app_exceptions.dart';
 import '../../domain/check_in_input.dart';
 import '../../domain/check_in_models.dart';
@@ -81,6 +83,10 @@ class CheckInRepositoryImpl implements CheckInRepository {
       return _queueOffline(input);
     }
   }
+
+  @override
+  Future<Uint8List> kitPhotoBytes(String registrationId) =>
+      remote.kitPhoto(registrationId);
 
   @override
   Future<DateTime> confirmKit(

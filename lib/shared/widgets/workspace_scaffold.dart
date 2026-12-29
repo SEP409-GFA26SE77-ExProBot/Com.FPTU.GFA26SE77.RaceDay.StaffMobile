@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../../core/constants/app_colors.dart';
 import '../../features/authentication/domain/entities/user_entity.dart';
 import '../../features/check_in/domain/check_in_models.dart';
-import '../../features/check_in/domain/staff_assignment_order.dart';
 import '../../features/staff/domain/staff_assignment_schedule.dart'
     show staffAssignmentSchedule;
 import '../../features/staff/presentation/screens/staff_profile_screen.dart';
@@ -18,10 +17,11 @@ class WorkspaceScaffold extends StatefulWidget {
   final UserEntity user;
   final List<StaffAssignment> assignments;
   final String? selectedEventId;
-  final ValueChanged<StaffAssignment>? onSelect;
   final VoidCallback? onRefresh;
   final VoidCallback? onChooseEvent;
   final VoidCallback? onOpenAthletes, onOpenRunnerCheckIn;
+  final VoidCallback? onOpenKitSupport;
+  final int kitSupportCount;
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
@@ -34,11 +34,12 @@ class WorkspaceScaffold extends StatefulWidget {
     required this.onLogout,
     this.assignments = const [],
     this.selectedEventId,
-    this.onSelect,
     this.onRefresh,
     this.onChooseEvent,
     this.onOpenAthletes,
     this.onOpenRunnerCheckIn,
+    this.onOpenKitSupport,
+    this.kitSupportCount = 0,
     this.drawerNotices = const [],
   });
 
@@ -90,30 +91,6 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   StaffAssignment? get _selected => widget.assignments
       .where((assignment) => assignment.eventId == widget.selectedEventId)
       .firstOrNull;
-
-  /// Giải được nhóm theo Đang diễn ra → Sắp tới → Đã qua (đã sắp xếp sẵn khi tải).
-  List<({StaffAssignmentPhase phase, List<StaffAssignment> items})>
-  _phaseGroups() {
-    final today = vietnamToday();
-    final assignments = sortStaffAssignments(widget.assignments, today);
-    return [
-      for (final phase in StaffAssignmentPhase.values)
-        (
-          phase: phase,
-          items: assignments
-              .where((a) => assignmentPhase(a, today) == phase)
-              .toList(),
-        ),
-    ].where((group) => group.items.isNotEmpty).toList();
-  }
-
-  static Widget? _assignmentSubtitle(StaffAssignment assignment) {
-    final parts = [
-      staffAssignmentSchedule(assignment),
-      assignment.stationLabel?.trim() ?? '',
-    ].where((part) => part.isNotEmpty);
-    return parts.isEmpty ? null : Text(parts.join(' · '));
-  }
 
   Widget _eventHeader() {
     final selected = _selected;
@@ -240,34 +217,52 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
             ),
       centerTitle: false,
       titleSpacing: 8,
-      title: Builder(
-        builder: (context) => Tooltip(
-          message: 'Mở menu RaceDay',
-          child: TextButton(
-            onPressed: Scaffold.of(context).openDrawer,
-            child: const Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(Icons.menu_rounded, color: AppColors.textSecondary),
-                SizedBox(width: 10),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: BrandLogo(),
+      title: widget.selectedEventId == null
+          ? const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: BrandLogo(),
+            )
+          : Builder(
+              builder: (context) => Tooltip(
+                message: 'Mở menu RaceDay',
+                child: TextButton(
+                  onPressed: Scaffold.of(context).openDrawer,
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.menu_rounded, color: AppColors.textSecondary),
+                      SizedBox(width: 10),
+                      Flexible(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: BrandLogo(),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-      ),
       actions: [
-        IconButton(
-          tooltip: 'Báo cáo sự cố',
-          onPressed: widget.selectedEventId == null ? null : _openReport,
-          icon: const Icon(Icons.report_outlined),
-        ),
+        if (widget.selectedEventId == null) ...[
+          IconButton(
+            tooltip: 'Thông tin nhân sự',
+            onPressed: _openProfile,
+            icon: const Icon(Icons.badge_outlined),
+          ),
+          IconButton(
+            tooltip: 'Đăng xuất',
+            onPressed: widget.onLogout,
+            icon: const Icon(Icons.logout),
+          ),
+        ] else
+          IconButton(
+            tooltip: 'Báo cáo sự cố',
+            onPressed: _openReport,
+            icon: const Icon(Icons.report_outlined),
+          ),
         IconButton(
           tooltip: 'Làm mới',
           onPressed: widget.onRefresh,
@@ -275,173 +270,141 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
         ),
       ],
     ),
-    drawer: Drawer(
-      child: SafeArea(
-        child: Builder(
-          builder: (context) => ListView(
-            padding: const EdgeInsets.all(12),
-            children: [
-              _eventHeader(),
-              const SizedBox(height: 12),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: ListTile(
-                  leading: const Icon(Icons.badge_outlined),
-                  title: const Text('Thông tin nhân sự'),
-                  subtitle: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(widget.user.fullName ?? widget.user.username),
-                      Text(_selected?.roleLabel ?? widget.title),
-                    ],
-                  ),
-                  isThreeLine: true,
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Scaffold.of(context).closeDrawer();
-                    _openProfile();
-                  },
-                ),
-              ),
-              const SizedBox(height: 12),
-              if (widget.assignments.isNotEmpty)
-                StaffSection(
-                  title: 'Đổi giải',
+    drawer: widget.selectedEventId == null
+        ? null
+        : Drawer(
+            child: SafeArea(
+              child: Builder(
+                builder: (context) => ListView(
+                  padding: const EdgeInsets.all(12),
                   children: [
-                    for (final group in _phaseGroups()) ...[
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 2),
-                        child: Text(
-                          '${group.phase.label} (${group.items.length})',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: AppColors.textSecondary,
-                                fontWeight: FontWeight.w700,
+                    _eventHeader(),
+                    const SizedBox(height: 12),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: ListTile(
+                        leading: const Icon(Icons.badge_outlined),
+                        title: const Text('Thông tin nhân sự'),
+                        subtitle: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(widget.user.fullName ?? widget.user.username),
+                            Text(_selected?.roleLabel ?? widget.title),
+                          ],
+                        ),
+                        isThreeLine: true,
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () {
+                          Scaffold.of(context).closeDrawer();
+                          _openProfile();
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      clipBehavior: Clip.antiAlias,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (widget.onOpenAthletes != null) ...[
+                            ListTile(
+                              leading: const Icon(Icons.groups_outlined),
+                              title: const Text('Danh sách VĐV'),
+                              enabled: widget.selectedEventId != null,
+                              onTap: widget.selectedEventId == null
+                                  ? null
+                                  : () {
+                                      Scaffold.of(context).closeDrawer();
+                                      widget.onOpenAthletes!();
+                                    },
+                            ),
+                            ListTile(
+                              leading: const Icon(Icons.qr_code_scanner),
+                              title: const Text('Check-in runner'),
+                              enabled:
+                                  widget.selectedEventId != null &&
+                                  widget.onOpenRunnerCheckIn != null,
+                              onTap: widget.selectedEventId == null
+                                  ? null
+                                  : () {
+                                      Scaffold.of(context).closeDrawer();
+                                      widget.onOpenRunnerCheckIn?.call();
+                                    },
+                            ),
+                          ],
+                          if (widget.onOpenKitSupport != null)
+                            ListTile(
+                              leading: const Icon(Icons.inventory_2_outlined),
+                              title: Text(
+                                'Hỗ trợ kit (${widget.kitSupportCount})',
                               ),
-                        ),
-                      ),
-                      for (final assignment in group.items)
-                        ListTile(
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          leading: Icon(
-                            assignment.eventId == widget.selectedEventId
-                                ? Icons.check_circle_outline
-                                : Icons.event_outlined,
-                          ),
-                          title: Text(assignment.eventName),
-                          subtitle: _assignmentSubtitle(assignment),
-                          selected:
-                              assignment.eventId == widget.selectedEventId,
-                          selectedTileColor: AppColors.primaryLight,
-                          onTap: widget.onSelect == null
-                              ? null
-                              : () {
-                                  Scaffold.of(context).closeDrawer();
-                                  if (assignment.eventId !=
-                                      widget.selectedEventId) {
-                                    widget.onSelect!(assignment);
-                                  }
-                                },
-                        ),
-                    ],
-                  ],
-                ),
-              const SizedBox(height: 12),
-              Card(
-                clipBehavior: Clip.antiAlias,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.onOpenAthletes != null) ...[
-                      ListTile(
-                        leading: const Icon(Icons.groups_outlined),
-                        title: const Text('Danh sách VĐV'),
-                        enabled: widget.selectedEventId != null,
-                        onTap: widget.selectedEventId == null
-                            ? null
-                            : () {
+                              onTap: () {
                                 Scaffold.of(context).closeDrawer();
-                                widget.onOpenAthletes!();
+                                widget.onOpenKitSupport!();
                               },
-                      ),
-                      ListTile(
-                        leading: const Icon(Icons.qr_code_scanner),
-                        title: const Text('Check-in runner'),
-                        enabled:
-                            widget.selectedEventId != null &&
-                            widget.onOpenRunnerCheckIn != null,
-                        onTap: widget.selectedEventId == null
-                            ? null
-                            : () {
-                                Scaffold.of(context).closeDrawer();
-                                widget.onOpenRunnerCheckIn?.call();
-                              },
-                      ),
-                    ],
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListenableBuilder(
-                      listenable: _tracking,
-                      builder: (context, _) => SwitchListTile(
-                        secondary: const Icon(Icons.my_location),
-                        title: const Text('Check-in'),
-                        subtitle: Text(
-                          widget.selectedEventId == null
-                              ? 'Chọn giải để check-in.'
-                              : _tracking.status ??
-                                    (_tracking.requesting
-                                        ? 'Đang xin quyền vị trí…'
-                                        : _tracking.enabled
-                                        ? 'Đang lấy vị trí GPS…'
-                                        : _tracking.sendsGps
-                                        ? 'Quét QR của BTC để check-in và chia sẻ vị trí.'
-                                        : 'Quét QR của BTC để check-in.'),
-                        ),
-                        value: _tracking.enabled,
-                        onChanged:
-                            widget.selectedEventId == null ||
-                                _tracking.requesting
-                            ? null
-                            : (enabled) => _toggleCheckIn(enabled),
+                            ),
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                          ListenableBuilder(
+                            listenable: _tracking,
+                            builder: (context, _) => SwitchListTile(
+                              secondary: const Icon(Icons.my_location),
+                              title: const Text('Check-in'),
+                              subtitle: Text(
+                                widget.selectedEventId == null
+                                    ? 'Chọn giải để check-in.'
+                                    : _tracking.status ??
+                                          (_tracking.requesting
+                                              ? 'Đang xin quyền vị trí…'
+                                              : _tracking.enabled
+                                              ? 'Đang lấy vị trí GPS…'
+                                              : _tracking.sendsGps
+                                              ? 'Quét QR của BTC để check-in và chia sẻ vị trí.'
+                                              : 'Quét QR của BTC để check-in.'),
+                              ),
+                              value: _tracking.enabled,
+                              onChanged:
+                                  widget.selectedEventId == null ||
+                                      _tracking.requesting
+                                  ? null
+                                  : (enabled) => _toggleCheckIn(enabled),
+                            ),
+                          ),
+                          const Divider(height: 1, indent: 16, endIndent: 16),
+                          ListTile(
+                            leading: const Icon(Icons.report_outlined),
+                            title: const Text('Báo cáo'),
+                            subtitle: const Text('Gửi sự cố tới Ban tổ chức.'),
+                            enabled: widget.selectedEventId != null,
+                            onTap: () {
+                              Scaffold.of(context).closeDrawer();
+                              _openReport();
+                            },
+                          ),
+                        ],
                       ),
                     ),
-                    const Divider(height: 1, indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: const Icon(Icons.report_outlined),
-                      title: const Text('Báo cáo'),
-                      subtitle: const Text('Gửi sự cố tới Ban tổ chức.'),
-                      enabled: widget.selectedEventId != null,
-                      onTap: () {
-                        Scaffold.of(context).closeDrawer();
-                        _openReport();
-                      },
+                    for (final notice in widget.drawerNotices)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12),
+                        child: notice,
+                      ),
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.logout),
+                      label: const Text('Đăng xuất'),
+                      onPressed: widget.onLogout == null
+                          ? null
+                          : () {
+                              Scaffold.of(context).closeDrawer();
+                              widget.onLogout!();
+                            },
                     ),
                   ],
                 ),
               ),
-              for (final notice in widget.drawerNotices)
-                Padding(padding: const EdgeInsets.only(top: 12), child: notice),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
-                icon: const Icon(Icons.logout),
-                label: const Text('Đăng xuất'),
-                onPressed: widget.onLogout == null
-                    ? null
-                    : () {
-                        Scaffold.of(context).closeDrawer();
-                        widget.onLogout!();
-                      },
-              ),
-            ],
+            ),
           ),
-        ),
-      ),
-    ),
     body: Stack(
       children: [
         Positioned.fill(child: widget.body),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 
 import '../../../../core/constants/api_endpoints.dart';
@@ -96,6 +98,49 @@ class CheckInRemoteDataSource {
       timeout: const Duration(seconds: 8),
     );
     return CheckInResult(Json.from(data as Map));
+  }
+
+  Future<Uint8List> kitPhoto(String registrationId) async => client.imageBytes(
+    ApiEndpoints.kitPhoto(registrationId),
+    token: await _token(),
+  );
+
+  Future<List<Json>> kitSupport(String eventId) async {
+    final data = await client.get(
+      '${ApiEndpoints.baseUrl}/api/v1/event/kit-support?eventId=${Uri.encodeComponent(eventId)}',
+      token: await _token(),
+    );
+    return (data as List).map((row) => Json.from(row as Map)).toList();
+  }
+
+  Future<Uint8List> kitResolutionPhoto(
+    String registrationId,
+  ) async => client.imageBytes(
+    '${ApiEndpoints.baseUrl}/api/v1/event/registrations/${Uri.encodeComponent(registrationId)}/kit-support/photo',
+    token: await _token(),
+  );
+
+  Future<Json> resolveKitSupport(
+    String eventId,
+    String registrationId,
+    String outcome,
+    String note, {
+    Uint8List? photo,
+  }) async {
+    final data = await client.postMultipart(
+      '${ApiEndpoints.baseUrl}/api/v1/event/kit-support/${Uri.encodeComponent(registrationId)}/resolve?eventId=${Uri.encodeComponent(eventId)}',
+      token: await _token(),
+      fields: {'outcome': outcome, 'note': note},
+      files: [
+        if (photo != null)
+          http.MultipartFile.fromBytes(
+            'file',
+            photo,
+            filename: 'kit-support.jpg',
+          ),
+      ],
+    );
+    return Json.from(data as Map);
   }
 
   Future<Json> confirmKit(

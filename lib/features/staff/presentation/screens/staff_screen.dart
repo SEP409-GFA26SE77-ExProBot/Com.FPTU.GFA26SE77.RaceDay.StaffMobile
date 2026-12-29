@@ -14,6 +14,7 @@ import '../../../check_in/data/repositories/check_in_repository_impl.dart';
 import '../../../check_in/domain/check_in_repository.dart';
 import '../../../check_in/presentation/controller/check_in_controller.dart';
 import '../../../check_in/presentation/screens/check_in_screen.dart';
+import '../../../check_in/presentation/screens/kit_support_screen.dart';
 import 'staff_event_selection_screen.dart';
 import '../../data/staff_event_selection_store.dart';
 import '../../../check_in/presentation/screens/staff_athletes_screen.dart';
@@ -33,6 +34,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   Timer? _timer;
   String? _startupError;
   bool _showAthletes = false;
+  bool _showKitSupport = false;
 
   @override
   void initState() {
@@ -64,7 +66,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
       _timer = Timer.periodic(const Duration(seconds: 30), (_) {
         if (WidgetsBinding.instance.lifecycleState ==
                 AppLifecycleState.resumed &&
-            controller.pending.isNotEmpty) {
+            (controller.selected != null || controller.pending.isNotEmpty)) {
           controller.refresh();
         }
       });
@@ -172,9 +174,6 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             onRefresh: controller.busy || controller.kitBusy != null
                 ? null
                 : controller.refresh,
-            onSelect: controller.busy || controller.kitBusy != null
-                ? null
-                : controller.select,
             onChooseEvent:
                 selected == null ||
                     controller.busy ||
@@ -182,8 +181,22 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                 ? null
                 : controller.clearSelection,
             onLogout: controller.busy ? null : _logout,
-            onOpenAthletes: () => setState(() => _showAthletes = true),
-            onOpenRunnerCheckIn: () => setState(() => _showAthletes = false),
+            onOpenAthletes: () => setState(() {
+              _showAthletes = true;
+              _showKitSupport = false;
+            }),
+            onOpenRunnerCheckIn: () => setState(() {
+              _showAthletes = false;
+              _showKitSupport = false;
+            }),
+            onOpenKitSupport: () => setState(() => _showKitSupport = true),
+            kitSupportCount: controller.entries
+                .where(
+                  (row) =>
+                      row.kitNotReceivedReportedAt != null &&
+                      row.data['kitSupportResolvedAtUtc'] == null,
+                )
+                .length,
             drawerNotices: [
               if (controller.pending.isNotEmpty)
                 StatusPanel(
@@ -207,6 +220,12 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             ],
             body: selected == null
                 ? StaffEventSelectionScreen(controller: controller)
+                : _showKitSupport
+                ? KitSupportScreen(
+                    key: ValueKey('kit-support:${selected.eventId}'),
+                    assignment: selected,
+                    controller: controller,
+                  )
                 : _showAthletes
                 ? StaffAthletesScreen(
                     key: ValueKey('athletes:${selected.eventId}'),

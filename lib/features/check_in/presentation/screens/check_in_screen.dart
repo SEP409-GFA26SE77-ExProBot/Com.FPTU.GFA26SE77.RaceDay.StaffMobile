@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import '../../../../core/constants/app_colors.dart';
+import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
 import '../../domain/check_in_models.dart';
@@ -491,6 +492,59 @@ class _CheckInScreenState extends State<CheckInScreen> {
     );
   }
 
+  Future<void> _viewKitPhoto(CheckInEntry row) {
+    late final image = c.repository.kitPhotoBytes(row.registrationId);
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Ảnh xác nhận trao kit'),
+        content: SizedBox(
+          width: 450,
+          height: MediaQuery.sizeOf(context).height * 0.5,
+          child: FutureBuilder<Uint8List>(
+            future: image,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                final error = snapshot.error;
+                return Center(
+                  child: Text(
+                    error is AppException && error.statusCode == 404
+                        ? 'Ảnh xác nhận không có hoặc đã hết thời gian lưu trữ.'
+                        : error is AppException
+                        ? error.message
+                        : 'Không tải được ảnh. Hãy đóng rồi thử lại.',
+                  ),
+                );
+              }
+              if (snapshot.data case final bytes?) {
+                return InteractiveViewer(
+                  maxScale: 5,
+                  child: Center(
+                    child: Image.memory(
+                      bytes,
+                      fit: BoxFit.contain,
+                      semanticLabel:
+                          'Ảnh xác nhận trao kit cho ${row.fullName}',
+                      errorBuilder: (_, _, _) =>
+                          const Text('Không mở được ảnh.'),
+                    ),
+                  ),
+                );
+              }
+              return const Center(child: CircularProgressIndicator());
+            },
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _preview(CheckInPreview preview, {required PendingCheckIn? pending}) {
     final pendingSync =
         !preview.checkedIn && pending != null && pending.error == null;
@@ -599,9 +653,21 @@ class _CheckInScreenState extends State<CheckInScreen> {
       return const SizedBox.shrink();
     }
     if (row.kitCollected) {
-      return StaffTag(
-        'Đã nhận kit · ${_time(row.kitCollectedAt)}',
-        color: const Color(0xFF166534),
+      return Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          StaffTag(
+            'Đã nhận kit · ${_time(row.kitCollectedAt)}',
+            color: const Color(0xFF166534),
+          ),
+          TextButton.icon(
+            onPressed: () => _viewKitPhoto(row),
+            icon: const Icon(Icons.photo_outlined, size: 18),
+            label: const Text('Xem ảnh xác nhận'),
+          ),
+        ],
       );
     }
     if (row.status != 'confirmed') return Text(row.registrationStatusLabel);
@@ -827,7 +893,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 pending!.error!,
                 style: const TextStyle(color: AppColors.error),
               ),
-            if (row.kitNotReceivedReportedAt != null) ...[
+            if (row.kitNotReceivedReportedAt != null && row.data['kitSupportResolvedAtUtc'] == null) ...[
               const SizedBox(height: 6),
               StaffTag(
                 'VĐV báo chưa nhận kit · ${_time(row.kitNotReceivedReportedAt)}',
