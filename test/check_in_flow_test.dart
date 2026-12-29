@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -155,6 +156,48 @@ void main() {
         ).kitPhotoBytes('registration-1'),
         throwsA(isA<NetworkException>()),
       );
+    },
+  );
+
+  test(
+    'Kit support wire uses authenticated multipart and separate photo URL',
+    () async {
+      final token = (await session.getSavedUser())!.token;
+      final repo = repository((request) {
+        expect(request.headers['Authorization'], 'Bearer $token');
+        if (request.url.path.endsWith('/resolve')) {
+          expect(request.method, 'POST');
+          expect(request.url.queryParameters['eventId'], eventId);
+          expect(request.body, contains('name="outcome"'));
+          expect(request.body, contains('supplemented'));
+          expect(request.body, contains('name="file"'));
+          return response({'status': 'resolved'});
+        }
+        expect(request.method, 'GET');
+        expect(
+          request.url.path,
+          '/api/v1/event/registrations/registration-1/kit-support/photo',
+        );
+        return http.Response.bytes(
+          [137, 80, 78, 71],
+          200,
+          headers: {'content-type': 'image/png'},
+        );
+      });
+      final result = await repo.remote.resolveKitSupport(
+        eventId,
+        'registration-1',
+        'supplemented',
+        'Đã trao áo',
+        photo: Uint8List.fromList([1, 2, 3]),
+      );
+      expect(result['status'], 'resolved');
+      expect(await repo.remote.kitResolutionPhoto('registration-1'), [
+        137,
+        80,
+        78,
+        71,
+      ]);
     },
   );
 

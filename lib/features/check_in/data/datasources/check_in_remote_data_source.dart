@@ -105,6 +105,44 @@ class CheckInRemoteDataSource {
     token: await _token(),
   );
 
+  Future<List<Json>> kitSupport(String eventId) async {
+    final data = await client.get(
+      '${ApiEndpoints.baseUrl}/api/v1/event/kit-support?eventId=${Uri.encodeComponent(eventId)}',
+      token: await _token(),
+    );
+    return (data as List).map((row) => Json.from(row as Map)).toList();
+  }
+
+  Future<Uint8List> kitResolutionPhoto(
+    String registrationId,
+  ) async => client.imageBytes(
+    '${ApiEndpoints.baseUrl}/api/v1/event/registrations/${Uri.encodeComponent(registrationId)}/kit-support/photo',
+    token: await _token(),
+  );
+
+  Future<Json> resolveKitSupport(
+    String eventId,
+    String registrationId,
+    String outcome,
+    String note, {
+    Uint8List? photo,
+  }) async {
+    final data = await client.postMultipart(
+      '${ApiEndpoints.baseUrl}/api/v1/event/kit-support/${Uri.encodeComponent(registrationId)}/resolve?eventId=${Uri.encodeComponent(eventId)}',
+      token: await _token(),
+      fields: {'outcome': outcome, 'note': note},
+      files: [
+        if (photo != null)
+          http.MultipartFile.fromBytes(
+            'file',
+            photo,
+            filename: 'kit-support.jpg',
+          ),
+      ],
+    );
+    return Json.from(data as Map);
+  }
+
   Future<Json> confirmKit(
     String eventId,
     String registrationId, {

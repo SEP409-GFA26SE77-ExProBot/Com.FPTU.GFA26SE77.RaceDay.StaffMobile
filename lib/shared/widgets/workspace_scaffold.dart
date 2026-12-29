@@ -20,6 +20,8 @@ class WorkspaceScaffold extends StatefulWidget {
   final VoidCallback? onRefresh;
   final VoidCallback? onChooseEvent;
   final VoidCallback? onOpenAthletes, onOpenRunnerCheckIn;
+  final VoidCallback? onOpenKitSupport;
+  final int kitSupportCount;
   final VoidCallback? onLogout;
   final List<Widget> drawerNotices;
   final Widget body;
@@ -36,6 +38,8 @@ class WorkspaceScaffold extends StatefulWidget {
     this.onChooseEvent,
     this.onOpenAthletes,
     this.onOpenRunnerCheckIn,
+    this.onOpenKitSupport,
+    this.kitSupportCount = 0,
     this.drawerNotices = const [],
   });
 
@@ -329,6 +333,17 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                                     },
                             ),
                           ],
+                          if (widget.onOpenKitSupport != null)
+                            ListTile(
+                              leading: const Icon(Icons.inventory_2_outlined),
+                              title: Text(
+                                'Hỗ trợ kit (${widget.kitSupportCount})',
+                              ),
+                              onTap: () {
+                                Scaffold.of(context).closeDrawer();
+                                widget.onOpenKitSupport!();
+                              },
+                            ),
                           const Divider(height: 1, indent: 16, endIndent: 16),
                           ListenableBuilder(
                             listenable: _tracking,

@@ -893,7 +893,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                 pending!.error!,
                 style: const TextStyle(color: AppColors.error),
               ),
-            if (row.kitNotReceivedReportedAt != null) ...[
+            if (row.kitNotReceivedReportedAt != null && row.data['kitSupportResolvedAtUtc'] == null) ...[
               const SizedBox(height: 6),
               StaffTag(
                 'VĐV báo chưa nhận kit · ${_time(row.kitNotReceivedReportedAt)}',
