@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -42,6 +43,10 @@ StaffAssignment assignment(
 });
 
 class _Repository implements CheckInRepository {
+  @override
+  Future<Uint8List> kitPhotoBytes(String registrationId) =>
+      throw UnimplementedError();
+
   List<StaffAssignment> rows = [
     assignment('A', phase: 'ongoing'),
     assignment('B'),

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'check_in_input.dart';
 import 'check_in_models.dart';
 
@@ -17,6 +19,7 @@ abstract class CheckInRepository {
     String registrationId, {
     Json? handover,
   });
+  Future<Uint8List> kitPhotoBytes(String registrationId);
   Future<List<PendingCheckIn>> pending();
   Future<bool> synchronize(Set<String> activeEventIds);
 }

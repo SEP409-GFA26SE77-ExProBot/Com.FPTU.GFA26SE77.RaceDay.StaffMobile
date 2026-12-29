@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:http/http.dart' as http;
 
 import '../../../../core/constants/api_endpoints.dart';
@@ -97,6 +99,11 @@ class CheckInRemoteDataSource {
     );
     return CheckInResult(Json.from(data as Map));
   }
+
+  Future<Uint8List> kitPhoto(String registrationId) async => client.imageBytes(
+    ApiEndpoints.kitPhoto(registrationId),
+    token: await _token(),
+  );
 
   Future<Json> confirmKit(
     String eventId,

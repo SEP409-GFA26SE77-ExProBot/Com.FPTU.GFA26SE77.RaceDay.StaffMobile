@@ -104,6 +104,60 @@ void main() {
     ),
   );
 
+  test('Kit photo fetch uses the authenticated binary endpoint', () async {
+    final token = (await session.getSavedUser())!.token;
+    final bytes = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+    );
+    final repo = repository((request) {
+      expect(request.method, 'GET');
+      expect(
+        request.url.path,
+        '/api/v1/event/registrations/registration-1/kit/photo',
+      );
+      expect(request.headers['Authorization'], 'Bearer $token');
+      return http.Response.bytes(
+        bytes,
+        200,
+        headers: {'content-type': 'image/png'},
+      );
+    });
+    expect(await repo.kitPhotoBytes('registration-1'), bytes);
+  });
+
+  test('Kit photo fetch preserves not found and session expiration', () async {
+    var expired = 0;
+    ApiClient.onSessionExpired = () => expired++;
+    for (final status in [404, 401]) {
+      final repo = repository((_) => response({}, status));
+      await expectLater(
+        repo.kitPhotoBytes('registration-1'),
+        throwsA(
+          isA<AppException>().having((e) => e.statusCode, 'status', status),
+        ),
+      );
+    }
+    expect(expired, 1);
+  });
+
+  test(
+    'Kit photo fetch rejects a non-image response and network failure',
+    () async {
+      await expectLater(
+        repository(
+          (_) => response({'error': 'not an image'}),
+        ).kitPhotoBytes('registration-1'),
+        throwsA(isA<AppException>()),
+      );
+      await expectLater(
+        repository(
+          (_) => throw http.ClientException('offline'),
+        ).kitPhotoBytes('registration-1'),
+        throwsA(isA<NetworkException>()),
+      );
+    },
+  );
+
   Future<void> seed() async {
     await local.write('assignments', [assignment]);
     await local.write('list_$eventId', [runner]);

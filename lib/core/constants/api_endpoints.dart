@@ -20,6 +20,8 @@ class ApiEndpoints {
   static String get login => '$baseUrl/api/v1/iam/auth/login';
   static String get assignments => '$baseUrl/api/v1/event/staff/me';
   static String get checkIn => '$baseUrl/api/v1/event/check-in';
+  static String kitPhoto(String registrationId) =>
+      '$baseUrl/api/v1/event/registrations/${Uri.encodeComponent(registrationId)}/kit/photo';
   static String staffAthletes(String eventId) =>
       '$baseUrl/api/v1/event/organizer/${Uri.encodeComponent(eventId)}/registrations';
   static String staffAthleteProfile(
