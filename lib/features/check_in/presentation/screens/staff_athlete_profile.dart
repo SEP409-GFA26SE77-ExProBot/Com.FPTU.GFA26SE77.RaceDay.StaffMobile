@@ -117,15 +117,21 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
           children: [
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
               children: [
                 Text(
                   detail?['runnerName'] as String? ?? widget.athlete.fullName,
-                  style: Theme.of(context).textTheme.titleLarge,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
                 ),
                 Text(
                   'BIB ${widget.athlete.bib.isEmpty ? "—" : widget.athlete.bib} · ${widget.athlete.distance}',
                 ),
-                Text(staffAthleteStatus(profile['status'] as String?)),
+                StaffTag(
+                  staffAthleteStatus(profile['status'] as String?),
+                  color: AppColors.textSecondary,
+                ),
               ],
             ),
             if (!widget.athlete.canLookup)
@@ -141,6 +147,8 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
               ),
             if (snapshot.hasError)
               StatusPanel(
+                icon: Icons.error_outline,
+                color: AppColors.error,
                 message: snapshot.error.toString(),
                 action: TextButton(
                   onPressed: () {
@@ -172,9 +180,13 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
               children: [
                 _field('Điện thoại VĐV', profile['phone']),
                 if (phone != null)
-                  TextButton(
-                    onPressed: () => _open(phone),
-                    child: const Text('Gọi VĐV'),
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: OutlinedButton.icon(
+                      onPressed: () => _open(phone),
+                      icon: const Icon(Icons.phone),
+                      label: const Text('Gọi VĐV'),
+                    ),
                   ),
                 _field('Ngày sinh', _date(profile['dateOfBirth'])),
                 _field(

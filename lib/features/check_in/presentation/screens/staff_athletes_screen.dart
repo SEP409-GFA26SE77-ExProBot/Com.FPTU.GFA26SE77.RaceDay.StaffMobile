@@ -102,7 +102,10 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
                     const Expanded(
                       child: Text(
                         'Hồ sơ VĐV',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                     IconButton(
@@ -243,6 +246,7 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
           if (error != null)
             StatusPanel(
               message: error!,
+              icon: Icons.error_outline,
               color: AppColors.error,
               action: TextButton(
                 onPressed: _load,
@@ -250,11 +254,18 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
               ),
             ),
           if (!loading && error == null) ...[
-            Text('${filtered.length} / ${rows.length} VĐV'),
+            Text(
+              '${filtered.length} / ${rows.length} VĐV',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
             if (filtered.isEmpty)
               const Padding(
-                padding: EdgeInsets.all(16),
-                child: Text('Không có VĐV phù hợp.'),
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'Không có VĐV phù hợp.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.textMuted),
+                ),
               ),
             for (final athlete in shown)
               Card(
@@ -265,8 +276,30 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
                     athlete.fullName,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  subtitle: Text(
-                    '${athlete.bib.isEmpty ? "Chưa có BIB" : "BIB ${athlete.bib}"} · ${athlete.distance}\n${staffAthleteStatus(athlete.status)} · ${athlete.checkedIn ? "Đã check-in" : "Chưa check-in"}',
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 6,
+                    children: [
+                      Text(
+                        '${athlete.bib.isEmpty ? "Chưa có BIB" : "BIB ${athlete.bib}"} · ${athlete.distance}',
+                      ),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          StaffTag(
+                            staffAthleteStatus(athlete.status),
+                            color: AppColors.textSecondary,
+                          ),
+                          StaffTag(
+                            athlete.checkedIn ? 'Đã check-in' : 'Chưa check-in',
+                            color: athlete.checkedIn
+                                ? AppColors.success
+                                : AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                   onTap: () => _profile(athlete),
                   trailing: IconButton(

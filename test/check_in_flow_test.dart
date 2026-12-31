@@ -1025,6 +1025,19 @@ void main() {
     expect(local.pending, isEmpty);
   });
 
+  test('Shirt line never repeats the word Áo', () {
+    expect(
+      CheckInResult({
+        'shirtType': 'Áo thun',
+        'shirtSize': 'M',
+        'shirtColor': 'Đỏ',
+      }).shirtLine,
+      'Áo thun · size M · Đỏ',
+    );
+    expect(CheckInResult({'shirtSize': 'M'}).shirtLine, 'Áo size M');
+    expect(CheckInResult({'shirtType': ''}).shirtLine, isNull);
+  });
+
   test('Runner kit-not-received report is read from the roster', () {
     final row = CheckInEntry({
       ...runner,

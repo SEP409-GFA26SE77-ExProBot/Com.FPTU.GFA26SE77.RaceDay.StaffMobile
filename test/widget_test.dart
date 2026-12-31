@@ -1,4 +1,5 @@
 import 'duty_fixture.dart';
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -247,6 +248,31 @@ class IdentityRepositoryFixture extends FakeRepository {
   }
 }
 
+class LongRosterFixture extends IdentityRepositoryFixture {
+  /// Chờ tới khi test cho máy chủ trả lời.
+  Completer<void>? response;
+
+  @override
+  Future<Loaded<List<CheckInEntry>>> entries(String eventId) async => Loaded([
+    ...(await super.entries(eventId)).value,
+    for (var i = 2; i <= 60; i++)
+      CheckInEntry({
+        'registrationId': 'r$i',
+        'bibNumber': '$i'.padLeft(6, '0'),
+        'fullName': 'Runner $i',
+        'status': 'confirmed',
+        'checkedIn': false,
+        'distanceLabel': '10 KM',
+      }),
+  ]);
+
+  @override
+  Future<CheckInResult> checkIn(CheckInInput input) async {
+    await response?.future;
+    return super.checkIn(input);
+  }
+}
+
 class KitCameraFixture extends ImagePicker {
   @override
   Future<XFile?> pickImage({
@@ -492,6 +518,93 @@ void main() {
     await readQr(tester, ticket);
     expect(find.text('Đã check-in trước đó'), findsOneWidget);
     expect(repo.checkInCalls, 1);
+  });
+
+  for (final size in const [Size(320, 640), Size(844, 390)]) {
+    for (final fromQr in [true, false]) {
+      testWidgets(
+        'Confirm button stays on screen after a ${fromQr ? 'QR scan' : 'BIB lookup'} at $size',
+        (tester) async {
+          final repo = LongRosterFixture();
+          await openCheckIn(tester, repo);
+          tester.view.physicalSize = size;
+          await tester.pumpAndSettle();
+          if (fromQr) {
+            await tapVisible(tester, 'Quét QR vé runner');
+            await readQr(tester, '000123');
+          } else {
+            await tester.enterText(
+              find.widgetWithText(TextField, 'Số BIB'),
+              '000123',
+            );
+            await tester.testTextInput.receiveAction(TextInputAction.done);
+            await tester.pumpAndSettle();
+          }
+          final confirm = find.text('Xác nhận check-in').hitTestable();
+          expect(
+            find.text('BIB 000123 · Nguyễn An').hitTestable(),
+            findsOneWidget,
+          );
+          expect(confirm, findsOneWidget);
+
+          // Vẫn bấm được, và ghi rõ BIB nào, khi đã cuộn xa xuống danh sách.
+          await tester.drag(find.byType(ListView), const Offset(0, -6000));
+          await tester.pumpAndSettle();
+          expect(find.text('BIB 000123 · Nguyễn An'), findsNothing);
+          expect(
+            find.text('Đang đối chiếu BIB 000123').hitTestable(),
+            findsOneWidget,
+          );
+          expect(repo.checkInCalls, 0);
+          await tester.tap(confirm);
+          await tester.pumpAndSettle();
+          expect(repo.checkInCalls, 1);
+          expect(
+            find.text('Check-in thành công').hitTestable(),
+            findsOneWidget,
+          );
+          expect(find.text('Xác nhận check-in'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  testWidgets('Confirm button shows progress and records only once', (
+    tester,
+  ) async {
+    final repo = LongRosterFixture()..response = Completer<void>();
+    final c = await openCheckIn(tester, repo);
+    await c.submit('000123', fromQr: false);
+    await tester.pumpAndSettle();
+    final confirm = find.widgetWithText(FilledButton, 'Xác nhận check-in');
+    await tester.tap(confirm);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(
+      find.descendant(
+        of: confirm,
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(confirm, warnIfMissed: false);
+    repo.response!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.checkInCalls, 1);
+    expect(find.text('Check-in thành công').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('A failed lookup keeps the field and the reason in view', (
+    tester,
+  ) async {
+    await openCheckIn(tester, FakeRepository());
+    await tapVisible(tester, 'Tra cứu');
+    expect(find.text('Vui lòng nhập số BIB.').hitTestable(), findsOneWidget);
+    expect(
+      find.widgetWithText(TextField, 'Số BIB').hitTestable(),
+      findsOneWidget,
+    );
   });
 
   for (final (identity, status, button) in <(Json, String, String?)>[
@@ -812,7 +925,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Quét QR vé runner'), findsOneWidget);
       expect(repository.loadedEventIds, ['event-1']);
-      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.tap(find.byTooltip('Mở menu RaceDay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chọn giải khác'));
       await tester.pumpAndSettle();
       expect(find.text('Giải được phân công'), findsOneWidget);
       expect(find.text('Quét QR vé runner'), findsNothing);
@@ -829,9 +944,7 @@ void main() {
       expect(find.text('Photographer only'), findsNothing);
       expect(find.text('Đổi giải'), findsNothing);
       expect(find.text('RaceDay Trail'), findsNothing);
-      tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
-      await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.tap(find.text('Chọn giải khác'));
       await tester.pumpAndSettle();
       final nextEvent = find.text('Vào check-in').last;
       await tester.ensureVisible(nextEvent);
@@ -930,6 +1043,12 @@ void main() {
     expect(repository.loadedEventIds, isEmpty);
     await tester.tap(find.text('Vào check-in'));
     await tester.pumpAndSettle();
+    expect(find.text('Quét QR vé runner'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mở menu RaceDay'));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(Drawer), findsNothing);
     expect(find.text('Quét QR vé runner'), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();

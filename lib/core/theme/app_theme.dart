@@ -5,17 +5,27 @@ class AppTheme {
   static ThemeData get lightTheme {
     final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(10),
-      borderSide: const BorderSide(color: AppColors.border),
+      borderSide: const BorderSide(color: AppColors.controlBorder),
     );
+    const buttonText = TextStyle(
+      fontFamily: 'Roboto',
+      fontSize: 16,
+      fontWeight: FontWeight.w700,
+    );
+    const buttonPadding = EdgeInsets.symmetric(horizontal: 16, vertical: 10);
     return ThemeData(
       useMaterial3: true,
       scaffoldBackgroundColor: AppColors.background,
       colorScheme: ColorScheme.fromSeed(
         seedColor: AppColors.primary,
         primary: AppColors.primaryDark,
+        error: AppColors.error,
         surface: AppColors.surface,
+        surfaceContainerLow: AppColors.background,
+        surfaceContainerHighest: AppColors.neutralBg,
         onSurface: AppColors.textPrimary,
         onSurfaceVariant: AppColors.textSecondary,
+        outline: AppColors.controlBorder,
       ),
       fontFamily: 'Roboto',
       appBarTheme: const AppBarTheme(
@@ -44,11 +54,13 @@ class AppTheme {
         fillColor: AppColors.surface,
         border: fieldBorder,
         enabledBorder: fieldBorder,
-        disabledBorder: fieldBorder,
+        disabledBorder: fieldBorder.copyWith(
+          borderSide: const BorderSide(color: AppColors.border),
+        ),
         focusedBorder: fieldBorder.copyWith(
           borderSide: const BorderSide(
             color: AppColors.primaryDark,
-            width: 1.5,
+            width: 2,
           ),
         ),
         hintStyle: const TextStyle(color: AppColors.textMuted),
@@ -56,21 +68,33 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(0, 48),
+          padding: buttonPadding,
+          textStyle: buttonText,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 44),
-          backgroundColor: AppColors.surface,
-          foregroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.border),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10),
-          ),
-        ),
+        style:
+            OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 48),
+              padding: buttonPadding,
+              backgroundColor: AppColors.surface,
+              foregroundColor: AppColors.textPrimary,
+              textStyle: buttonText.copyWith(fontWeight: FontWeight.w500),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ).copyWith(
+              side: WidgetStateProperty.resolveWith(
+                (states) => BorderSide(
+                  color: states.contains(WidgetState.disabled)
+                      ? AppColors.border
+                      : AppColors.controlBorder,
+                ),
+              ),
+            ),
       ),
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surface,
@@ -82,15 +106,18 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           minimumSize: const Size(0, 44),
-          backgroundColor: const Color(0xFFE9E9E9),
+          backgroundColor: AppColors.surface,
           foregroundColor: AppColors.textSecondary,
-          selectedBackgroundColor: AppColors.surface,
-          selectedForegroundColor: AppColors.textPrimary,
-          side: const BorderSide(color: AppColors.border),
+          selectedBackgroundColor: AppColors.primaryLight,
+          selectedForegroundColor: AppColors.primaryDark,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(10),
           ),
         ),
+      ),
+      listTileTheme: const ListTileThemeData(
+        selectedColor: AppColors.primaryDark,
+        selectedTileColor: AppColors.primaryLight,
       ),
       dividerTheme: const DividerThemeData(color: AppColors.border),
       drawerTheme: const DrawerThemeData(

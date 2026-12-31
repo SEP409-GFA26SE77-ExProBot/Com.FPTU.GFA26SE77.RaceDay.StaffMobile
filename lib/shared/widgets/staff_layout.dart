@@ -22,7 +22,12 @@ class StaffContent extends StatelessWidget {
       child: ListView(
         controller: controller,
         physics: physics,
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          16 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: children,
       ),
     ),
@@ -114,6 +119,36 @@ class StaffSection extends StatelessWidget {
   );
 }
 
+/// Actions pinned under the content, in reach however far it is scrolled.
+class StaffActionBar extends StatelessWidget {
+  final List<Widget> children;
+
+  const StaffActionBar({super.key, required this.children});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: const BoxDecoration(
+      color: AppColors.surface,
+      border: Border(top: BorderSide(color: AppColors.border)),
+    ),
+    child: SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      child: Align(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 688),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
 /// A category marker, always paired with a text label.
 class StaffDot extends StatelessWidget {
   final Color color;
@@ -137,7 +172,7 @@ class StaffTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
-      color: color.withValues(alpha: 0.09),
+      color: AppColors.tint(color),
       borderRadius: BorderRadius.circular(6),
     ),
     child: Padding(

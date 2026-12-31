@@ -646,7 +646,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(paths.last, contains('/B/'));
       paths.clear();
-      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.tap(find.byTooltip('Mở menu RaceDay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chọn giải khác'));
       await tester.pumpAndSettle();
       expect(paths, isEmpty);
       expect(find.text('Giải được phân công'), findsOneWidget);

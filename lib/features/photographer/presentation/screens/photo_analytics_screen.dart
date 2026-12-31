@@ -30,6 +30,7 @@ class PhotoAnalyticsScreen extends StatefulWidget {
 class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     with WidgetsBindingObserver {
   List<StaffAssignment> _assignments = [];
+  final _scaffold = GlobalKey<ScaffoldState>();
   StaffAssignment? _selected;
   PhotoAnalytics? _stats;
   bool _loading = false;
@@ -129,9 +130,17 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     return PopScope(
       canPop: selected == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && selected != null) _clearSelection();
+        if (didPop) return;
+        // Menu đang mở thì nút quay lại của điện thoại chỉ đóng menu.
+        final scaffold = _scaffold.currentState;
+        if (scaffold != null && scaffold.isDrawerOpen) {
+          scaffold.closeDrawer();
+        } else {
+          _clearSelection();
+        }
       },
       child: WorkspaceScaffold(
+        scaffoldKey: _scaffold,
         title: 'Photographer',
         user: widget.user,
         assignments: _assignments,

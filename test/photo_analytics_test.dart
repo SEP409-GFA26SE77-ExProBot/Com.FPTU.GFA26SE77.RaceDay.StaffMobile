@@ -170,9 +170,13 @@ void main() {
     expect(find.text('Inactive event'), findsNothing);
     expect(find.text('Đổi giải'), findsNothing);
     expect(find.text('RaceDay Trail'), findsNothing);
-    tester.state<ScaffoldState>(find.byType(Scaffold).first).closeDrawer();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Chọn giải'));
+    expect(find.byType(Drawer), findsNothing);
+    expect(find.text('Độ chính xác ước tính'), findsOneWidget);
+    await tester.tap(find.byTooltip('Mở menu RaceDay'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chọn giải khác'));
     await tester.pumpAndSettle();
     expect(requests, isEmpty);
     final nextEvent = find.widgetWithText(FilledButton, 'Xem thống kê').last;

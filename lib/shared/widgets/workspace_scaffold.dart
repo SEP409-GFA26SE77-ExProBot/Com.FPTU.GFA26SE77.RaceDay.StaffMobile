@@ -13,11 +13,15 @@ import 'brand_logo.dart';
 import 'staff_layout.dart';
 import 'status_panel.dart';
 
+/// Trang nghiệp vụ đang mở, được tô sáng trong menu RaceDay.
+enum WorkspacePage { checkIn, athletes, kitSupport }
+
 class WorkspaceScaffold extends StatefulWidget {
   final String title;
   final UserEntity user;
   final List<StaffAssignment> assignments;
   final String? selectedEventId;
+  final WorkspacePage? page;
   final VoidCallback? onRefresh;
   final VoidCallback? onChooseEvent;
   final VoidCallback? onOpenAthletes, onOpenRunnerCheckIn;
@@ -29,6 +33,7 @@ class WorkspaceScaffold extends StatefulWidget {
   final bool requireStaffCheckIn;
   final ValueChanged<bool>? onDutyChanged;
   final PositionTracking? tracking;
+  final GlobalKey<ScaffoldState>? scaffoldKey;
 
   const WorkspaceScaffold({
     super.key,
@@ -38,6 +43,7 @@ class WorkspaceScaffold extends StatefulWidget {
     required this.onLogout,
     this.assignments = const [],
     this.selectedEventId,
+    this.page,
     this.onRefresh,
     this.onChooseEvent,
     this.onOpenAthletes,
@@ -48,6 +54,7 @@ class WorkspaceScaffold extends StatefulWidget {
     this.requireStaffCheckIn = false,
     this.onDutyChanged,
     this.tracking,
+    this.scaffoldKey,
   });
 
   @override
@@ -130,6 +137,9 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     _tracking.dispose();
     super.dispose();
   }
+
+  bool _isOpen(WorkspacePage page) =>
+      _tracking.checkedIn && widget.page == page;
 
   StaffAssignment? get _selected => widget.assignments
       .where((assignment) => assignment.eventId == widget.selectedEventId)
@@ -251,15 +261,9 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _tracking,
     builder: (context, _) => Scaffold(
+      key: widget.scaffoldKey,
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: widget.onChooseEvent == null
-            ? null
-            : IconButton(
-                tooltip: 'Chọn giải',
-                onPressed: widget.onChooseEvent,
-                icon: const Icon(Icons.arrow_back),
-              ),
         centerTitle: false,
         titleSpacing: 8,
         title: widget.selectedEventId == null
@@ -273,11 +277,15 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                   message: 'Mở menu RaceDay',
                   child: TextButton(
                     onPressed: Scaffold.of(context).openDrawer,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
                     child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
                           Icons.menu_rounded,
+                          size: 24,
                           color: AppColors.textSecondary,
                         ),
                         SizedBox(width: 10),
@@ -331,6 +339,19 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                       Card(
                         clipBehavior: Clip.antiAlias,
                         child: ListTile(
+                          leading: const Icon(Icons.arrow_back),
+                          title: const Text('Chọn giải khác'),
+                          enabled: widget.onChooseEvent != null,
+                          onTap: () {
+                            Scaffold.of(context).closeDrawer();
+                            widget.onChooseEvent?.call();
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Card(
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTile(
                           leading: const Icon(Icons.badge_outlined),
                           title: const Text('Thông tin nhân sự'),
                           subtitle: Column(
@@ -360,6 +381,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                             if (widget.onOpenAthletes != null) ...[
                               ListTile(
                                 leading: const Icon(Icons.groups_outlined),
+                                selected: _isOpen(WorkspacePage.athletes),
                                 title: const Text('Danh sách VĐV'),
                                 enabled: _tracking.checkedIn,
                                 onTap: !_tracking.checkedIn
@@ -371,6 +393,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                               ),
                               ListTile(
                                 leading: const Icon(Icons.qr_code_scanner),
+                                selected: _isOpen(WorkspacePage.checkIn),
                                 title: const Text('Check-in runner'),
                                 enabled:
                                     _tracking.checkedIn &&
@@ -386,6 +409,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                             if (widget.onOpenKitSupport != null)
                               ListTile(
                                 leading: const Icon(Icons.inventory_2_outlined),
+                                selected: _isOpen(WorkspacePage.kitSupport),
                                 title: Text(
                                   'Hỗ trợ kit (${widget.kitSupportCount})',
                                 ),
@@ -516,7 +540,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
         icon: Icons.badge_outlined,
         color: AppColors.warning,
       ),
-      const SizedBox(height: 12),
+      const SizedBox(height: 16),
       FilledButton.icon(
         onPressed: _tracking.requesting
             ? null
@@ -530,13 +554,16 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
               : 'Quét QR của BTC',
         ),
       ),
+      const SizedBox(height: 12),
       OutlinedButton.icon(
         onPressed: _tracking.refreshDuty,
         icon: const Icon(Icons.refresh),
         label: const Text('Kiểm tra điểm danh'),
       ),
+      const SizedBox(height: 16),
       const Text(
         'Mở QR tại Quản lý nhân sự trên màn hình của BTC. Điểm danh xong mới dùng được nghiệp vụ của giải.',
+        style: TextStyle(color: AppColors.textSecondary),
       ),
     ],
   );

@@ -37,7 +37,9 @@ class CustomButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(borderRadius),
           ),
-          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.6),
+          disabledBackgroundColor: isLoading
+              ? backgroundColor
+              : backgroundColor.withValues(alpha: 0.6),
         ),
         child: isLoading
             ? const SizedBox(

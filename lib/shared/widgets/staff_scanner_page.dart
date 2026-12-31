@@ -161,9 +161,14 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                 ),
               ),
             if (widget.backLabel case final label?)
-              TextButton(
+              OutlinedButton(
                 onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(240, 48),
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white),
+                ),
                 child: Text(label),
               ),
           ],

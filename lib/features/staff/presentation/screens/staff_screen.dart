@@ -43,6 +43,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   bool _showAthletes = false;
   bool _showKitSupport = false;
   bool _staffCheckedIn = false;
+  final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -173,9 +174,17 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
         return PopScope(
           canPop: selected == null,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) controller.clearSelection();
+            if (didPop) return;
+            // Menu đang mở thì nút quay lại của điện thoại chỉ đóng menu.
+            final scaffold = _scaffold.currentState;
+            if (scaffold != null && scaffold.isDrawerOpen) {
+              scaffold.closeDrawer();
+            } else {
+              controller.clearSelection();
+            }
           },
           child: WorkspaceScaffold(
+            scaffoldKey: _scaffold,
             title: 'Staff',
             user: widget.user,
             tracking: widget.tracking,
@@ -190,6 +199,11 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             },
             assignments: controller.assignments,
             selectedEventId: selected?.eventId,
+            page: _showKitSupport
+                ? WorkspacePage.kitSupport
+                : _showAthletes
+                ? WorkspacePage.athletes
+                : WorkspacePage.checkIn,
             onRefresh: controller.busy || controller.kitBusy != null
                 ? null
                 : controller.refresh,
