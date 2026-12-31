@@ -31,7 +31,6 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) => const Scaffold(
-    backgroundColor: AppColors.textPrimary,
     body: Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -41,16 +40,16 @@ class _SplashScreenState extends State<SplashScreen> {
           Text(
             'RaceDay',
             style: TextStyle(
-              color: Colors.white,
+              color: AppColors.textPrimary,
               fontSize: 28,
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w700,
             ),
           ),
           SizedBox(height: 20),
           SizedBox.square(
             dimension: 22,
             child: CircularProgressIndicator(
-              color: Color(0xFFFFAB85),
+              color: AppColors.primaryDark,
               strokeWidth: 2,
             ),
           ),

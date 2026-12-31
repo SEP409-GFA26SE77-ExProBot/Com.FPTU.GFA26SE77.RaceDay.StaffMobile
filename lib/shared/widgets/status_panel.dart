@@ -12,7 +12,7 @@ class StatusPanel extends StatelessWidget {
     required this.message,
     this.title,
     this.icon = Icons.info_outline,
-    this.color = AppColors.primaryDark,
+    this.color = AppColors.textSecondary,
     this.action,
   });
   @override
@@ -21,8 +21,8 @@ class StatusPanel extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.08),
-      border: Border.all(color: color.withValues(alpha: 0.25)),
-      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: color.withValues(alpha: 0.2)),
+      borderRadius: BorderRadius.circular(12),
     ),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,7 +41,7 @@ class StatusPanel extends StatelessWidget {
                       heading,
                       style: const TextStyle(
                         color: AppColors.textPrimary,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 4),

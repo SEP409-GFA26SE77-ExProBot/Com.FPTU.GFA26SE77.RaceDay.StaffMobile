@@ -42,45 +42,45 @@ class StaffHeader extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: AppColors.textPrimary,
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(16),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: const Color(0xFF263348),
-            foregroundColor: const Color(0xFFFFAB85),
-            child: Icon(icon, size: 21),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: AppColors.surface,
+            border: Border.all(color: AppColors.border),
+            borderRadius: BorderRadius.circular(10),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
+          child: Icon(icon, size: 22, color: AppColors.primaryDark),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
                 ),
-                if (subtitle case final detail?) ...[
-                  const SizedBox(height: 5),
-                  Text(
-                    detail,
-                    style: const TextStyle(color: Color(0xFFCBD5E1)),
-                  ),
-                ],
+              ),
+              if (subtitle case final detail?) ...[
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: const TextStyle(color: AppColors.textSecondary),
+                ),
               ],
-            ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     ),
   );
 }
@@ -103,7 +103,7 @@ class StaffSection extends StatelessWidget {
               heading,
               style: Theme.of(
                 context,
-              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 12),
           ],
@@ -111,6 +111,20 @@ class StaffSection extends StatelessWidget {
         ],
       ),
     ),
+  );
+}
+
+/// A category marker, always paired with a text label.
+class StaffDot extends StatelessWidget {
+  final Color color;
+
+  const StaffDot(this.color, {super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: 8,
+    height: 8,
+    decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
 }
 
@@ -124,10 +138,10 @@ class StaffTag extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: color.withValues(alpha: 0.09),
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(6),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       child: Text(
         text,
         style: TextStyle(

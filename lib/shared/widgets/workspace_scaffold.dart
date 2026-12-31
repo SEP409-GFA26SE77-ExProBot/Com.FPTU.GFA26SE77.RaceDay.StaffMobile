@@ -172,7 +172,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                   _trackingNotice(
                     message: 'Đã tới checkpoint $checkpoint',
                     icon: Icons.flag_outlined,
-                    color: const Color(0xFF166534),
+                    color: AppColors.success,
                   ),
               ],
             ),
@@ -191,7 +191,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
     child: Material(
       color: AppColors.surface,
       elevation: 3,
-      borderRadius: BorderRadius.circular(16),
+      borderRadius: BorderRadius.circular(12),
       child: StatusPanel(message: message, icon: icon, color: color),
     ),
   );
@@ -482,6 +482,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
                                 _tracking.status ??
                                 'Điểm danh nhân sự trước khi sử dụng nghiệp vụ của giải.',
                             icon: Icons.badge_outlined,
+                            color: AppColors.warning,
                             action: TextButton(
                               onPressed: _tracking.checkoutPending
                                   ? _tracking.checkOut
@@ -513,6 +514,7 @@ class _WorkspaceScaffoldState extends State<WorkspaceScaffold>
         message:
             _tracking.status ?? 'Bạn cần check-in nhân sự để bắt đầu làm việc.',
         icon: Icons.badge_outlined,
+        color: AppColors.warning,
       ),
       const SizedBox(height: 12),
       FilledButton.icon(

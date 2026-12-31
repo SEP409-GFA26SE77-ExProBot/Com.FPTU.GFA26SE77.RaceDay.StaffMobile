@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../core/constants/api_endpoints.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
 import '../../data/datasources/check_in_remote_data_source.dart';
@@ -70,7 +71,7 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 12, color: Colors.grey)),
+        Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
         SelectableText(
           value == null || value.toString().trim().isEmpty
               ? 'Chưa cập nhật'
@@ -112,15 +113,21 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
           children: [
-            Text(
-              detail?['runnerName'] as String? ?? widget.athlete.fullName,
-              style: Theme.of(context).textTheme.titleLarge,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  detail?['runnerName'] as String? ?? widget.athlete.fullName,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                Text(
+                  'BIB ${widget.athlete.bib.isEmpty ? "—" : widget.athlete.bib} · ${widget.athlete.distance}',
+                ),
+                Text(staffAthleteStatus(profile['status'] as String?)),
+              ],
             ),
-            Text(
-              'BIB ${widget.athlete.bib.isEmpty ? "—" : widget.athlete.bib} · ${widget.athlete.distance}',
-            ),
-            Text(staffAthleteStatus(profile['status'] as String?)),
             if (!widget.athlete.canLookup)
               const StatusPanel(
                 message:

@@ -229,6 +229,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   message:
                       'Mất kết nối. Chỉ đối chiếu được runner trong danh sách đã tải; lượt mới sẽ chờ máy chủ xác nhận.',
                   icon: Icons.wifi_off,
+                  color: AppColors.warning,
                 ),
               ),
             StaffSection(
@@ -255,30 +256,19 @@ class _CheckInScreenState extends State<CheckInScreen> {
                   style: TextStyle(color: AppColors.textMuted),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  children: [
-                    ChoiceChip(
-                      label: const Text('BIB'),
-                      selected: !_byIdNumber,
-                      onSelected: enabled
-                          ? (_) => setState(() {
-                              _byIdNumber = false;
-                              _bib.clear();
-                            })
-                          : null,
-                    ),
-                    ChoiceChip(
-                      label: const Text('CCCD'),
-                      selected: _byIdNumber,
-                      onSelected: enabled
-                          ? (_) => setState(() {
-                              _byIdNumber = true;
-                              _bib.clear();
-                            })
-                          : null,
-                    ),
+                SegmentedButton<bool>(
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('BIB')),
+                    ButtonSegment(value: true, label: Text('CCCD')),
                   ],
+                  selected: {_byIdNumber},
+                  onSelectionChanged: enabled
+                      ? (value) => setState(() {
+                          _byIdNumber = value.single;
+                          _bib.clear();
+                        })
+                      : null,
                 ),
                 const SizedBox(height: 10),
                 Row(
@@ -352,33 +342,37 @@ class _CheckInScreenState extends State<CheckInScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: _stat(
-                    'Đã xác nhận',
-                    '$confirmed',
-                    const Color(0xFF166534),
-                  ),
+            Card(
+              child: IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(
+                      child: _stat(
+                        'Đã xác nhận',
+                        '$confirmed',
+                        AppColors.success,
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: _stat(
+                        'Chưa check-in',
+                        '${c.entries.where((e) => !e.checkedIn && !byId.containsKey(e.registrationId)).length}',
+                        AppColors.textHint,
+                      ),
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: _stat(
+                        'Chờ đồng bộ',
+                        '${pending.length}',
+                        AppColors.dataAmber,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _stat(
-                    'Chưa check-in',
-                    '${c.entries.where((e) => !e.checkedIn && !byId.containsKey(e.registrationId)).length}',
-                    AppColors.textSecondary,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _stat(
-                    'Chờ đồng bộ',
-                    '${pending.length}',
-                    AppColors.primaryDark,
-                  ),
-                ),
-              ],
+              ),
             ),
             const SizedBox(height: 16),
             StaffSection(
@@ -446,27 +440,33 @@ class _CheckInScreenState extends State<CheckInScreen> {
     },
   );
 
-  Widget _stat(String title, String value, Color color) => Card(
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
-      child: Column(
-        children: [
-          Text(
-            value,
-            style: TextStyle(
-              color: color,
-              fontSize: 24,
-              fontWeight: FontWeight.w800,
+  Widget _stat(String title, String value, Color color) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            StaffDot(color),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                value,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12),
-          ),
-        ],
-      ),
+          ],
+        ),
+        const SizedBox(height: 2),
+        Text(
+          title,
+          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+        ),
+      ],
     ),
   );
 
@@ -556,7 +556,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           'BIB ${preview.bibNumber} · ${preview.fullName}',
           style: Theme.of(context).textTheme.titleMedium?.copyWith(
             color: AppColors.textPrimary,
-            fontWeight: FontWeight.w800,
+            fontWeight: FontWeight.w700,
           ),
         ),
         const SizedBox(height: 8),
@@ -603,6 +603,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
             title: 'Đã lưu trước đó · Chờ đồng bộ',
             message: 'Lượt này đang chờ máy chủ xác nhận.',
             icon: Icons.cloud_upload_outlined,
+            color: AppColors.warning,
           )
         else
           const StatusPanel(
@@ -646,7 +647,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
     if (pendingSync) {
       return const Text(
         'Xác nhận nhận kit sau khi đồng bộ.',
-        style: TextStyle(fontSize: 12, color: AppColors.primaryDark),
+        style: TextStyle(fontSize: 12, color: AppColors.warning),
       );
     }
     if (!row.checkedIn) {
@@ -660,7 +661,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         children: [
           StaffTag(
             'Đã nhận kit · ${_time(row.kitCollectedAt)}',
-            color: const Color(0xFF166534),
+            color: AppColors.success,
           ),
           TextButton.icon(
             onPressed: () => _viewKitPhoto(row),
@@ -715,7 +716,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
 
   Widget _resultPanel(CheckInResult result) => StatusPanel(
     color: result.pendingSync
-        ? AppColors.primaryDark
+        ? AppColors.warning
         : result.alreadyCheckedIn
         ? AppColors.textSecondary
         : AppColors.success,
@@ -749,7 +750,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
         row.ticketLabel,
         color: row.groupId == null
             ? AppColors.textMuted
-            : AppColors.primaryDark,
+            : AppColors.textPrimary,
       ),
       if (row.groupId case final id?)
         TextButton.icon(
@@ -793,6 +794,7 @@ class _CheckInScreenState extends State<CheckInScreen> {
           message:
               'Danh sách nhóm đã lưu trên máy. Trạng thái có thể chưa được cập nhật.',
           icon: Icons.wifi_off,
+          color: AppColors.warning,
         ),
       if (c.groupError != null) ...[
         StatusPanel(
@@ -823,10 +825,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
     final color = pending?.error != null
         ? AppColors.error
         : row.checkedIn
-        ? const Color(0xFF166534)
+        ? AppColors.success
         : pending != null
-        ? AppColors.primaryDark
-        : AppColors.primaryDark;
+        ? AppColors.warning
+        : AppColors.textSecondary;
     final label = pending?.error != null
         ? 'Đồng bộ bị từ chối'
         : row.checkedIn
@@ -841,52 +843,69 @@ class _CheckInScreenState extends State<CheckInScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              row.bibNumber.isEmpty ? 'Chưa cấp BIB' : 'BIB ${row.bibNumber}',
-              style: const TextStyle(
-                color: AppColors.primaryDark,
-                fontWeight: FontWeight.w800,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Text(
+                    row.fullName,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 150),
+                  child: StaffTag(
+                    row.status == 'confirmed'
+                        ? label
+                        : row.registrationStatusLabel,
+                    color: color,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              row.fullName,
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  row.bibNumber.isEmpty
+                      ? 'Chưa cấp BIB'
+                      : 'BIB ${row.bibNumber}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  row.distanceLabel,
+                  style: const TextStyle(color: AppColors.textMuted),
+                ),
+              ],
             ),
+            const SizedBox(height: 8),
             if (!inGroup)
               _ticketType(row)
             else
               StaffTag(
                 row.isProxy ? 'Đăng ký hộ' : 'Chính chủ',
-                color: AppColors.primaryDark,
+                color: AppColors.textMuted,
               ),
-            const SizedBox(height: 4),
-            Text(
-              row.distanceLabel,
-              style: const TextStyle(color: AppColors.textMuted),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: [
-                StaffTag(
-                  row.status == 'confirmed'
-                      ? label
-                      : row.registrationStatusLabel,
-                  color: color,
-                ),
-                if (!inGroup && row.status == 'confirmed' && !row.kitCollected)
-                  const StaffTag(
-                    'Chưa nhận kit',
-                    color: AppColors.textSecondary,
-                  ),
-              ],
-            ),
+            if (!inGroup && row.status == 'confirmed' && !row.kitCollected) ...[
+              const SizedBox(height: 6),
+              const StaffTag('Chưa nhận kit', color: AppColors.textSecondary),
+            ],
             if (row.checkedInAt != null)
-              Text(
-                _time(row.checkedInAt),
-                style: const TextStyle(fontSize: 12),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  _time(row.checkedInAt),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.textMuted,
+                  ),
+                ),
               ),
             if (pending?.error != null)
               Text(

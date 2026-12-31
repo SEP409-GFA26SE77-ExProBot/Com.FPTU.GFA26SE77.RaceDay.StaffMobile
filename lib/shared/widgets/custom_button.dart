@@ -19,7 +19,7 @@ class CustomButton extends StatelessWidget {
     this.backgroundColor = AppColors.primaryDark,
     this.textColor = Colors.white,
     this.height = 52,
-    this.borderRadius = 12,
+    this.borderRadius = 10,
     this.icon,
   });
 

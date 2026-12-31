@@ -238,6 +238,7 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
               ),
             ],
           ),
+          const SizedBox(height: 12),
           if (loading) const LinearProgressIndicator(),
           if (error != null)
             StatusPanel(
@@ -257,6 +258,7 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
               ),
             for (final athlete in shown)
               Card(
+                margin: const EdgeInsets.only(top: 8),
                 child: ListTile(
                   key: ValueKey('athlete:${athlete.id}'),
                   title: Text(

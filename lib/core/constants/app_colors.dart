@@ -5,21 +5,29 @@ class AppColors {
   static const Color primaryLight = Color(0xFFFFF0E8);
   static const Color primaryDark = Color(0xFFD94814);
 
-  static const Color background = Color(0xFFFCFCFD);
+  static const Color background = Color(0xFFF3F3F3);
   static const Color surface = Colors.white;
-  static const Color surfaceMuted = Color(0xFFF8FAFC);
+  static const Color surfaceMuted = Color(0xFFFAFAFA);
 
-  static const Color textPrimary = Color(0xFF0F172A);
-  static const Color textSecondary = Color(0xFF475569);
-  static const Color textMuted = Color(0xFF64748B);
-  static const Color textHint = Color(0xFF94A3B8);
+  static const Color textPrimary = Color(0xFF1F2F2F);
+  static const Color textSecondary = Color(0xFF4A5656);
+  static const Color textMuted = Color(0xFF626C6C);
+  static const Color textHint = Color(0xFF9AA3A3);
 
-  static const Color border = Color(0xFFE2E8F0);
+  static const Color border = Color(0xFFE4E4E4);
 
   static const Color error = Color(0xFFDC2626);
   static const Color errorBg = Color(0xFFFEF2F2);
   static const Color errorBorder = Color(0xFFFCA5A5);
 
-  static const Color success = Color(0xFF16A34A);
-  static const Color successBg = Color(0xFFF0FDF4);
+  static const Color success = Color(0xFF166534);
+  static const Color successBg = Color(0xFFE9F7E6);
+
+  static const Color warning = Color(0xFF855600);
+
+  /// Category dots only; too light for text.
+  static const Color dataAmber = Color(0xFFF7B428);
+  static const Color dataBlue = Color(0xFF48B1FF);
+  static const Color dataPink = Color(0xFFF03785);
+  static const Color dataPurple = Color(0xFF7D4FCC);
 }

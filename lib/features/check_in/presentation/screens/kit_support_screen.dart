@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
@@ -245,6 +246,7 @@ class _KitSupportScreenState extends State<KitSupportScreen> {
             StatusPanel(
               message: error!,
               icon: Icons.error_outline,
+              color: AppColors.error,
               action: TextButton(
                 onPressed: loading ? null : _load,
                 child: const Text('Tải lại'),
@@ -261,7 +263,10 @@ class _KitSupportScreenState extends State<KitSupportScreen> {
               child: ListTile(
                 contentPadding: const EdgeInsets.all(16),
                 isThreeLine: true,
-                title: Text('BIB ${row['bibNumber']} · ${row['fullName']}'),
+                title: Text(
+                  'BIB ${row['bibNumber']} · ${row['fullName']}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 subtitle: Text(
                   '${row['distanceLabel'] ?? ''}\nGửi lúc ${_time(row['reportedAtUtc'])}\n${row['note'] ?? 'Không có ghi chú'}',
                 ),

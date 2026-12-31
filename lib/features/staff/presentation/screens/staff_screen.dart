@@ -103,7 +103,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
         builder: (ctx) => AlertDialog(
           scrollable: true,
           icon: const Icon(Icons.cloud_upload_outlined),
-          iconColor: AppColors.primaryDark,
+          iconColor: AppColors.warning,
           title: const Text('Còn lượt chờ đồng bộ'),
           content: Text(
             '$count lượt vẫn được giữ trên máy và chỉ đồng bộ khi đăng nhập lại đúng tài khoản này.',
@@ -223,6 +223,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                   message:
                       '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
                   icon: Icons.cloud_upload_outlined,
+                  color: AppColors.warning,
                   action: TextButton(
                     onPressed: controller.busy ? null : controller.refresh,
                     child: const Text('Đồng bộ ngay'),
