@@ -188,3 +188,83 @@ class StaffTag extends StatelessWidget {
     ),
   );
 }
+
+/// BIB as the number plate worn by the athlete: dark digits on white with an
+/// orange frame, readable at a glance and not mistaken for a button.
+class StaffBib extends StatelessWidget {
+  final String bib;
+  final bool large;
+
+  const StaffBib(this.bib, {super.key, this.large = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(8);
+    if (bib.isEmpty) {
+      return Container(
+        padding: large
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 18)
+            : null,
+        decoration: large
+            ? BoxDecoration(
+                border: Border.all(color: AppColors.border, width: 2),
+                borderRadius: radius,
+              )
+            : null,
+        child: const Text(
+          'Chưa có BIB',
+          style: TextStyle(fontSize: 13, color: AppColors.textMuted),
+        ),
+      );
+    }
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: radius),
+      foregroundDecoration: BoxDecoration(
+        border: Border.all(color: AppColors.primary, width: 2),
+        borderRadius: radius,
+      ),
+      child: IntrinsicWidth(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (large)
+              Container(
+                color: AppColors.primaryDark,
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: const Text(
+                  'BIB',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 12,
+                    letterSpacing: 2,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: large ? 12 : 8,
+                vertical: 4,
+              ),
+              child: Text(
+                bib,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: large ? 30 : 18,
+                  height: 1.15,
+                  letterSpacing: 0,
+                  fontWeight: FontWeight.w900,
+                  color: AppColors.textPrimary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

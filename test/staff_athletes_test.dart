@@ -20,6 +20,7 @@ import 'package:staff_mobile/features/check_in/presentation/controller/check_in_
 import 'package:staff_mobile/features/check_in/presentation/screens/staff_athlete_profile.dart';
 import 'package:staff_mobile/features/check_in/presentation/screens/staff_athletes_screen.dart';
 import 'package:staff_mobile/features/staff/presentation/screens/staff_screen.dart';
+import 'package:staff_mobile/shared/widgets/staff_layout.dart';
 import 'package:staff_mobile/shared/widgets/workspace_scaffold.dart';
 
 class _Session implements AuthLocalDataSource {
@@ -338,6 +339,40 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       expect(find.text('Hen suyễn, Chấn thương'), findsOneWidget);
+      await tap(tester, find.byTooltip('Đóng hồ sơ'));
+      await tester.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+  );
+
+  testWidgets(
+    'BIB stands out in the roster and the profile, and the waiver section is gone',
+    (tester) async {
+      final row = athlete(1);
+      final c = await showRoster(
+        tester,
+        remote(
+          (r) => response(
+            r.url.path.endsWith('/registrations')
+                ? [
+                    row,
+                    {...athlete(2), 'bibNumber': null},
+                  ]
+                : profile(row),
+          ),
+        ),
+      );
+      expect(find.widgetWithText(StaffBib, '0001'), findsOneWidget);
+      expect(find.widgetWithText(StaffBib, 'Chưa có BIB'), findsOneWidget);
+      await tap(tester, find.byKey(const ValueKey('athlete:r1')));
+      final plate = find.descendant(
+        of: find.byType(StaffAthleteProfile),
+        matching: find.widgetWithText(StaffBib, '0001'),
+      );
+      expect(tester.widget<StaffBib>(plate).large, isTrue);
+      expect(find.text('Áo thi đấu'), findsOneWidget);
+      expect(find.text('Đăng ký và cam kết'), findsNothing);
+      expect(find.text('Miễn trừ trách nhiệm'), findsNothing);
       await tap(tester, find.byTooltip('Đóng hồ sơ'));
       await tester.pumpWidget(const SizedBox());
       c.dispose();
