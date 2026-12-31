@@ -33,6 +33,10 @@ class FakeRepository implements CheckInRepository {
     return Uint8List.fromList(kitPhoto ?? []);
   }
 
+  @override
+  Future<Uint8List> identityPhotoBytes(String registrationId) =>
+      throw UnimplementedError();
+
   final loadedEventIds = <String>[];
   List<StaffAssignment> assignedEvents = [
     StaffAssignment({
@@ -213,6 +217,33 @@ class ClaimRepositoryFixture extends FakeRepository {
   }) async {
     this.handover = handover;
     return super.confirmKit(eventId, registrationId, handover: handover);
+  }
+}
+
+class IdentityRepositoryFixture extends FakeRepository {
+  Json identity = const {
+    'dateOfBirth': '1999-08-12',
+    'gender': 'Female',
+    'hasIdentityPhoto': true,
+    'identityDocumentType': 'cccd',
+    'isGuardianDocument': false,
+    'identityQrRead': true,
+    'identityMismatches': <String>[],
+  };
+  final photo = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+  );
+  AppException? photoError;
+  final identityRequests = <String>[];
+
+  @override
+  Future<CheckInPreview> preview(CheckInInput input) async =>
+      CheckInPreview({...(await super.preview(input)).data, ...identity});
+  @override
+  Future<Uint8List> identityPhotoBytes(String registrationId) async {
+    identityRequests.add(registrationId);
+    if (photoError case final error?) throw error;
+    return photo;
   }
 }
 
@@ -429,7 +460,7 @@ void main() {
     expect(repo.checkInCalls, 1);
   });
 
-  testWidgets('Scanning a ticket QR checks in without a confirm press', (
+  testWidgets('Scanning a ticket QR waits for the staff to confirm', (
     tester,
   ) async {
     const ticket = '{"event_id":"event-1","bib":"000123","sig":"signed"}';
@@ -438,6 +469,17 @@ void main() {
 
     await tapVisible(tester, 'Quét QR vé runner');
     await readQr(tester, ticket);
+    expect(find.text('BIB 000123 · Nguyễn An').hitTestable(), findsOneWidget);
+    expect(find.text('Check-in thành công'), findsNothing);
+    expect(repo.checkInCalls, 0);
+
+    await tapVisible(tester, 'Huỷ');
+    expect(c.preview, isNull);
+    expect(repo.checkInCalls, 0);
+
+    await tapVisible(tester, 'Quét QR vé runner');
+    await readQr(tester, ticket);
+    await tapVisible(tester, 'Xác nhận check-in');
     expect(repo.checkInCalls, 1);
     expect(c.entries.single.checkedIn, isTrue);
     expect(find.text('Check-in thành công').hitTestable(), findsOneWidget);
@@ -450,6 +492,153 @@ void main() {
     await readQr(tester, ticket);
     expect(find.text('Đã check-in trước đó'), findsOneWidget);
     expect(repo.checkInCalls, 1);
+  });
+
+  for (final (identity, status, button) in <(Json, String, String?)>[
+    ({}, 'Thông tin khớp với ảnh CCCD', 'Xem ảnh CCCD'),
+    (
+      {
+        'identityMismatches': ['fullName'],
+      },
+      'Họ tên khác với ảnh CCCD',
+      'Xem ảnh CCCD',
+    ),
+    (
+      {
+        'identityMismatches': ['dateOfBirth', 'gender', 'idNumber'],
+      },
+      'Ngày sinh, giới tính, số CCCD khác với ảnh CCCD',
+      'Xem ảnh CCCD',
+    ),
+    (
+      {'identityQrRead': false, 'identityMismatches': null},
+      'Hãy xem ảnh CCCD để đối chiếu',
+      'Xem ảnh CCCD',
+    ),
+    (
+      {'identityDocumentType': 'passport', 'identityQrRead': false},
+      'Hãy xem ảnh hộ chiếu để đối chiếu',
+      'Xem ảnh hộ chiếu',
+    ),
+    (
+      {'isGuardianDocument': true, 'identityQrRead': false},
+      'Ảnh là giấy tờ của người giám hộ, hãy đối chiếu với người đi cùng',
+      'Xem ảnh CCCD',
+    ),
+    (
+      {'hasIdentityPhoto': false},
+      'Chưa có ảnh giấy tờ, hãy xem giấy tờ thật',
+      null,
+    ),
+    (
+      {'fromCache': true},
+      'Đang mất mạng nên không xem được ảnh giấy tờ, hãy xem giấy tờ thật',
+      null,
+    ),
+  ]) {
+    testWidgets('Runner panel says «$status»', (tester) async {
+      final repo = IdentityRepositoryFixture();
+      repo.identity = {...repo.identity, ...identity};
+      final c = await openCheckIn(tester, repo);
+      await c.submit('000123', fromQr: false);
+      await tester.pumpAndSettle();
+      expect(find.text(status), findsOneWidget);
+      expect(
+        find.textContaining('Xem ảnh'),
+        button == null ? findsNothing : findsOneWidget,
+      );
+      if (button != null) expect(find.text(button), findsOneWidget);
+      expect(find.text('Ngày sinh: 12/08/1999 · Nữ'), findsOneWidget);
+      expect(find.text('Xác nhận check-in'), findsOneWidget);
+      expect(find.text('Huỷ'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Identity photo opens on request and is dropped when closed', (
+    tester,
+  ) async {
+    final repo = IdentityRepositoryFixture();
+    final c = await openCheckIn(tester, repo);
+    await c.submit('000123', fromQr: false);
+    await tester.pumpAndSettle();
+    expect(repo.identityRequests, isEmpty);
+
+    final cached = MemoryImage(repo.photo);
+    await tapVisible(tester, 'Xem ảnh CCCD');
+    expect(repo.identityRequests, ['r1']);
+    expect(find.text('Ảnh CCCD của Nguyễn An'), findsOneWidget);
+    expect(find.text('12/08/1999 · Nữ · 079123456789'), findsOneWidget);
+    expect(find.byType(InteractiveViewer), findsOneWidget);
+    expect(find.byType(Image), findsOneWidget);
+    expect(imageCache.containsKey(cached), isTrue);
+
+    await tester.tap(find.widgetWithText(TextButton, 'Đóng'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(imageCache.containsKey(cached), isFalse);
+    expect(c.preview, isNotNull);
+    expect(repo.checkInCalls, 0);
+
+    await tapVisible(tester, 'Xem ảnh CCCD');
+    expect(repo.identityRequests, ['r1', 'r1']);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final failure in [
+    AppException('Not found', 404),
+    AppException(
+      'Chỉ xem được ảnh giấy tờ trong giờ check-in.',
+      400,
+      'IDENTITY_PHOTO_CLOSED',
+    ),
+    NetworkException('Không tải được ảnh. Vui lòng kiểm tra kết nối mạng.'),
+  ]) {
+    testWidgets('Identity photo failure is explained: $failure', (
+      tester,
+    ) async {
+      final repo = IdentityRepositoryFixture()..photoError = failure;
+      final c = await openCheckIn(tester, repo);
+      await c.submit('000123', fromQr: false);
+      await tester.pumpAndSettle();
+      await tapVisible(tester, 'Xem ảnh CCCD');
+      expect(
+        find.text(
+          failure.statusCode == 404
+              ? 'Không có ảnh giấy tờ để xem. Hãy xem giấy tờ thật.'
+              : failure.message,
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(Image), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, 'Đóng'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xác nhận check-in'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('An unclaimed ticket shows no identity status or confirm press', (
+    tester,
+  ) async {
+    final repo = IdentityRepositoryFixture();
+    repo.identity = {
+      ...repo.identity,
+      'requiresTicketClaim': true,
+      'canConfirmPresence': false,
+    };
+    final c = await openCheckIn(tester, repo);
+    await c.submit('000123', fromQr: false);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.'),
+      findsOneWidget,
+    );
+    expect(find.text('Thông tin khớp với ảnh CCCD'), findsNothing);
+    expect(find.text('Xem ảnh CCCD'), findsNothing);
+    expect(find.text('Xác nhận check-in'), findsNothing);
+    expect(find.text('Huỷ'), findsNothing);
+    expect(find.text('Đóng'), findsOneWidget);
   });
 
   testWidgets('Wrong-event QR can retry or focus manual lookup', (

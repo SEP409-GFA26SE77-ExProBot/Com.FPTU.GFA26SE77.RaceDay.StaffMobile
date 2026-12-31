@@ -8,6 +8,7 @@ import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
 import '../../domain/check_in_models.dart';
+import '../../domain/identity_check.dart';
 import '../controller/check_in_controller.dart';
 import 'qr_scanner_screen.dart';
 
@@ -85,11 +86,9 @@ class _CheckInScreenState extends State<CheckInScreen> {
         });
       } else if (raw != null) {
         _qrLookupError = null;
-        await c.scan(raw);
+        await c.submit(raw, fromQr: true);
         if (!mounted || c.selected?.eventId != assignment.eventId) return;
-        if (c.lastResult case final result?) {
-          _revealCheckInResult(result);
-        } else if (c.error != null) {
+        if (c.error != null) {
           _qrLookupError = c.error;
           _reveal(_errorKey);
         } else {
@@ -501,38 +500,10 @@ class _CheckInScreenState extends State<CheckInScreen> {
         content: SizedBox(
           width: 450,
           height: MediaQuery.sizeOf(context).height * 0.5,
-          child: FutureBuilder<Uint8List>(
-            future: image,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) {
-                final error = snapshot.error;
-                return Center(
-                  child: Text(
-                    error is AppException && error.statusCode == 404
-                        ? 'Ảnh xác nhận không có hoặc đã hết thời gian lưu trữ.'
-                        : error is AppException
-                        ? error.message
-                        : 'Không tải được ảnh. Hãy đóng rồi thử lại.',
-                  ),
-                );
-              }
-              if (snapshot.data case final bytes?) {
-                return InteractiveViewer(
-                  maxScale: 5,
-                  child: Center(
-                    child: Image.memory(
-                      bytes,
-                      fit: BoxFit.contain,
-                      semanticLabel:
-                          'Ảnh xác nhận trao kit cho ${row.fullName}',
-                      errorBuilder: (_, _, _) =>
-                          const Text('Không mở được ảnh.'),
-                    ),
-                  ),
-                );
-              }
-              return const Center(child: CircularProgressIndicator());
-            },
+          child: _photo(
+            image,
+            label: 'Ảnh xác nhận trao kit cho ${row.fullName}',
+            missing: 'Ảnh xác nhận không có hoặc đã hết thời gian lưu trữ.',
           ),
         ),
         actions: [
@@ -545,9 +516,94 @@ class _CheckInScreenState extends State<CheckInScreen> {
     );
   }
 
+  Widget _photo(
+    Future<Uint8List> image, {
+    required String label,
+    required String missing,
+  }) => FutureBuilder<Uint8List>(
+    future: image,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        final error = snapshot.error;
+        return Center(
+          child: Text(
+            error is AppException && error.statusCode == 404
+                ? missing
+                : error is AppException
+                ? error.message
+                : 'Không tải được ảnh. Hãy đóng rồi thử lại.',
+          ),
+        );
+      }
+      if (snapshot.data case final bytes?) {
+        return InteractiveViewer(
+          maxScale: 5,
+          child: Center(
+            child: Image.memory(
+              bytes,
+              fit: BoxFit.contain,
+              semanticLabel: label,
+              errorBuilder: (_, _, _) => const Text('Không mở được ảnh.'),
+            ),
+          ),
+        );
+      }
+      return const Center(child: CircularProgressIndicator());
+    },
+  );
+
+  Future<void> _viewIdentityPhoto(CheckInPreview row) async {
+    final title =
+        'Ảnh ${row.isPassport ? 'hộ chiếu' : 'CCCD'} của ${row.fullName}';
+    late final image = c.repository.identityPhotoBytes(row.registrationId);
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        insetPadding: const EdgeInsets.all(12),
+        contentPadding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        title: Text(title),
+        content: SizedBox(
+          width: 600,
+          height: MediaQuery.sizeOf(context).height * 0.6,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                [
+                  row.birthAndGender,
+                  row.idNumber ?? '',
+                ].where((part) => part.isNotEmpty).join(' · '),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: _photo(
+                  image,
+                  label: title,
+                  missing: 'Không có ảnh giấy tờ để xem. Hãy xem giấy tờ thật.',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Đóng'),
+          ),
+        ],
+      ),
+    );
+    // Đóng là bỏ ảnh giấy tờ khỏi bộ nhớ đệm.
+    image.then((bytes) => MemoryImage(bytes).evict()).ignore();
+  }
+
   Widget _preview(CheckInPreview preview, {required PendingCheckIn? pending}) {
     final pendingSync =
         !preview.checkedIn && pending != null && pending.error == null;
+    final recorded = preview.checkedIn || pendingSync;
+    final identity = preview.canConfirmPresence
+        ? IdentityCheck.of(preview)
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -563,9 +619,11 @@ class _CheckInScreenState extends State<CheckInScreen> {
         _ticketType(preview),
         for (final detail in [
           (Icons.directions_run_outlined, preview.distanceLabel),
+          if (preview.birthAndGender.isNotEmpty)
+            (Icons.cake_outlined, 'Ngày sinh: ${preview.birthAndGender}'),
           (
             Icons.credit_card_outlined,
-            'CCCD: ${preview.idNumber?.isNotEmpty == true
+            '${preview.isPassport ? 'Hộ chiếu' : 'CCCD'}: ${preview.idNumber?.isNotEmpty == true
                 ? preview.idNumber
                 : preview.fromCache
                 ? 'Cần kết nối mạng để xem'
@@ -604,21 +662,40 @@ class _CheckInScreenState extends State<CheckInScreen> {
             message: 'Lượt này đang chờ máy chủ xác nhận.',
             icon: Icons.cloud_upload_outlined,
             color: AppColors.warning,
-          )
-        else
-          const StatusPanel(
-            title: 'Xác minh thông tin runner',
-            message: 'Kiểm tra thông tin trước khi xác nhận check-in.',
-            icon: Icons.assignment_ind_outlined,
           ),
-        const SizedBox(height: 8),
+        if (recorded) const SizedBox(height: 8),
+        if (identity != null) ...[
+          StatusPanel(
+            title: recorded ? null : 'Xác minh thông tin runner',
+            message: identity.text,
+            icon: switch (identity.tone) {
+              IdentityTone.match => Icons.check_circle_outline,
+              IdentityTone.warning => Icons.warning_amber_outlined,
+              IdentityTone.look => Icons.assignment_ind_outlined,
+            },
+            color: switch (identity.tone) {
+              IdentityTone.match => AppColors.success,
+              IdentityTone.warning => AppColors.warning,
+              IdentityTone.look => AppColors.textSecondary,
+            },
+            action: identity.photoLabel == null
+                ? null
+                : OutlinedButton.icon(
+                    onPressed: _canScan
+                        ? () => _viewIdentityPhoto(preview)
+                        : null,
+                    icon: const Icon(Icons.badge_outlined),
+                    label: Text(identity.photoLabel!),
+                  ),
+          ),
+          const SizedBox(height: 8),
+        ],
         if (preview.requiresTicketClaim && !preview.canConfirmPresence)
           const StatusPanel(
             message: 'VĐV cần nhận vé hợp lệ trước khi xác nhận có mặt.',
             icon: Icons.info_outline,
           ),
-        if (preview.checkedIn || pendingSync)
-          _kitAction(preview, pendingSync: pendingSync),
+        if (recorded) _kitAction(preview, pendingSync: pendingSync),
         if (!preview.checkedIn &&
             !(pendingSync && preview.fromCache) &&
             preview.canConfirmPresence)
@@ -627,10 +704,12 @@ class _CheckInScreenState extends State<CheckInScreen> {
             icon: const Icon(Icons.verified_outlined),
             label: Text('Xác nhận check-in'),
           ),
-        if (preview.checkedIn || pendingSync) _scanNext(),
+        if (recorded) _scanNext(),
         TextButton(
           onPressed: _canScan ? _closePreview : null,
-          child: Text(preview.checkedIn || pendingSync ? 'Đóng' : 'Huỷ'),
+          child: Text(
+            recorded || !preview.canConfirmPresence ? 'Đóng' : 'Huỷ',
+          ),
         ),
       ],
     );

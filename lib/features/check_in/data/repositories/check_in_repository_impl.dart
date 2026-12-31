@@ -89,6 +89,10 @@ class CheckInRepositoryImpl implements CheckInRepository {
       remote.kitPhoto(registrationId);
 
   @override
+  Future<Uint8List> identityPhotoBytes(String registrationId) =>
+      remote.identityPhoto(registrationId);
+
+  @override
   Future<DateTime> confirmKit(
     String eventId,
     String registrationId, {

@@ -52,8 +52,8 @@ Android đã khai báo INTERNET/CAMERA, cho phép HTTP để dùng backend phát
 1. BTC thêm Race-staff vào nhân sự giải trên UserWeb, liên kết đúng tài khoản và chuyển trạng thái **Active**.
 2. Đăng nhập StaffMobile bằng tài khoản đó. App hiện trang **Giải được phân công**; chọn **Vào check-in** tại giải muốn làm việc. Dùng nút quay lại để chọn giải khác, hoặc nhấn logo RaceDay để đổi giải trong menu. Nút làm mới tải lại dữ liệu.
 3. Runner mở vé đã **confirmed** trên RunnerMobile (có BIB và QR).
-4. Nhân sự chọn **Quét QR vé runner**, cấp quyền camera và quét. Camera đóng sau một mã; app gửi payload cho backend.
-5. Xem tên runner, BIB, cự ly, thời điểm check-in. Quét lại hiển thị **Đã check-in trước đó**, giữ thời điểm máy chủ.
+4. Nhân sự chọn **Quét QR vé runner**, cấp quyền camera và quét. Camera đóng sau một mã; app mở khung đối chiếu, chưa ghi check-in.
+5. So tên, ngày sinh, số giấy tờ và ảnh giấy tờ với người đang đứng trước mặt rồi bấm **Xác nhận check-in**. Bấm **Huỷ** thì không ghi gì. Quét lại vé đã ghi hiển thị **Đã check-in trước đó**, giữ thời điểm máy chủ.
 6. Có thể nhập BIB nếu camera không dùng được; tìm kiếm và lọc danh sách theo trạng thái.
 
 IAM role không thay thế quyền tại giải. App không áp dụng bộ lọc Runner từ RunnerMobile: backend quyết định quyền qua staff assignment Active đã LinkUser. Tài khoản không có phân công sẽ thấy hướng dẫn liên hệ BTC. App không lấy danh sách giải công khai hoặc tự chọn giải bất kỳ.
@@ -67,8 +67,10 @@ IAM hiện dùng `Race-staff` (gộp Coordinator/Volunteer); API phân công tr�
 | Đăng nhập | POST /api/v1/iam/auth/login | `{username,password}` → `accessToken` |
 | Phân công | GET /api/v1/event/staff/me | Danh sách assignment Active |
 | Danh sách runner | GET /api/v1/event/check-ins?eventId=... | Runner confirmed và trạng thái check-in |
-| Quét QR | POST /api/v1/event/check-in | `{eventId,qrPayload}`; qrPayload là chuỗi JSON nguyên bản |
-| Nhập BIB | POST /api/v1/event/check-in | `{eventId,bib}` |
+| Quét QR / tra cứu | POST /api/v1/event/check-in/preview | Thông tin để đối chiếu, chưa ghi check-in |
+| Xem ảnh giấy tờ | GET /api/v1/event/registrations/{id}/identity-photo | Ảnh JPEG, chỉ trong giờ check-in, không lưu xuống máy |
+| Xác nhận check-in bằng QR | POST /api/v1/event/check-in | `{eventId,qrPayload}`; qrPayload là chuỗi JSON nguyên bản |
+| Xác nhận check-in bằng BIB | POST /api/v1/event/check-in | `{eventId,bib}` |
 
 Các request nghiệp vụ dùng `Authorization: Bearer <accessToken>`. HTTP 401 xóa phiên và trở về đăng nhập. HTTP 400/403/500 không được chuyển thành check-in offline.
 

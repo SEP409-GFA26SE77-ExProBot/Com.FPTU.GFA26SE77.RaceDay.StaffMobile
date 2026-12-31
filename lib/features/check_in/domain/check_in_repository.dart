@@ -20,6 +20,9 @@ abstract class CheckInRepository {
     Json? handover,
   });
   Future<Uint8List> kitPhotoBytes(String registrationId);
+
+  /// Ảnh giấy tờ của VĐV để staff đối chiếu. Không lưu xuống máy.
+  Future<Uint8List> identityPhotoBytes(String registrationId);
   Future<List<PendingCheckIn>> pending();
   Future<bool> synchronize(Set<String> activeEventIds);
 }

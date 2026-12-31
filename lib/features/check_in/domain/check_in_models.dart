@@ -104,6 +104,22 @@ class CheckInPreview extends CheckInEntry {
   String get eventId => data['eventId'] as String;
   String? get idNumber => data['idNumber'] as String?;
   bool get fromCache => data['fromCache'] == true;
+  bool get isPassport => data['identityDocumentType'] == 'passport';
+
+  /// «01/01/2000 · Nam»; rỗng khi lấy từ danh sách đã lưu trên máy.
+  String get birthAndGender {
+    final birth = (data['dateOfBirth'] as String? ?? '').split('T').first;
+    final gender = data['gender'] as String? ?? '';
+    return [
+      birth.split('-').reversed.join('/'),
+      const {
+            'male': 'Nam',
+            'female': 'Nữ',
+            'other': 'Khác',
+          }[gender.toLowerCase()] ??
+          gender,
+    ].where((part) => part.isNotEmpty).join(' · ');
+  }
 }
 
 class CheckInResult extends CheckInEntry {

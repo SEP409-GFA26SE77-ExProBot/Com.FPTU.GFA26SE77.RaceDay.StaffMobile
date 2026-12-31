@@ -130,6 +130,48 @@ void main() {
     expect(await repo.kitPhotoBytes('registration-1'), bytes);
   });
 
+  test('Identity photo has its own endpoint and stays off the device', () async {
+    final token = (await session.getSavedUser())!.token;
+    final before = {for (final key in prefs.getKeys()) key: prefs.get(key)};
+    final bytes = Uint8List.fromList([255, 216, 255, 224, 1, 2, 3]);
+    final repo = repository((request) {
+      expect(request.method, 'GET');
+      expect(
+        request.url.path,
+        '/api/v1/event/registrations/registration-1/identity-photo',
+      );
+      expect(request.headers['Authorization'], 'Bearer $token');
+      return http.Response.bytes(
+        bytes,
+        200,
+        headers: {'content-type': 'image/jpeg'},
+      );
+    });
+    expect(await repo.identityPhotoBytes('registration-1'), bytes);
+    expect({for (final key in prefs.getKeys()) key: prefs.get(key)}, before);
+  });
+
+  test('Identity photo refusal keeps the server message', () async {
+    final repo = repository(
+      (_) => response({
+        'error': 'Ngoài giờ check-in nên không xem được ảnh giấy tờ.',
+        'code': 'IDENTITY_PHOTO_CLOSED',
+      }, 400),
+    );
+    await expectLater(
+      repo.identityPhotoBytes('registration-1'),
+      throwsA(
+        isA<AppException>()
+            .having((e) => e.code, 'code', 'IDENTITY_PHOTO_CLOSED')
+            .having(
+              (e) => e.message,
+              'message',
+              'Ngoài giờ check-in nên không xem được ảnh giấy tờ.',
+            ),
+      ),
+    );
+  });
+
   test('Kit photo fetch preserves not found and session expiration', () async {
     var expired = 0;
     ApiClient.onSessionExpired = () => expired++;
@@ -766,7 +808,7 @@ void main() {
     },
   );
 
-  test('Scanning a signed QR checks in at once', () async {
+  test('Scanning a signed QR records nothing until staff confirms', () async {
     final commits = <Json>[];
     var closed = true;
     final repo = repository((request) {
@@ -791,18 +833,23 @@ void main() {
     await controller.refresh();
     await controller.select(controller.assignments.single);
 
-    await controller.scan('000123'); // chỉ có số BIB, không có chữ ký
+    await controller.submit(qr, fromQr: true);
     expect(controller.preview, isNotNull);
+    expect(controller.lastResult, isNull);
     expect(commits, isEmpty);
 
-    await controller.scan(qr);
+    await controller.verify();
     expect(commits, hasLength(1));
     expect(controller.error, 'Ngoài giờ check-in');
+    expect(controller.preview, isNotNull);
     expect(controller.entries.single.checkedIn, isFalse);
 
     closed = false;
-    await controller.scan(qr);
+    await controller.verify();
+    expect(commits, hasLength(2));
     expect(commits.last['qrPayload'], qr);
+    expect(await controller.verify(), isNull);
+    expect(commits, hasLength(2));
     expect(controller.preview, isNull);
     expect(controller.entries.single.checkedIn, isTrue);
     expect(controller.lastResult!.data['idNumber'], '079123456789');

@@ -47,6 +47,9 @@ class _Repository implements CheckInRepository {
   @override
   Future<Uint8List> kitPhotoBytes(String registrationId) =>
       throw UnimplementedError();
+  @override
+  Future<Uint8List> identityPhotoBytes(String registrationId) =>
+      throw UnimplementedError();
 
   List<StaffAssignment> rows = [
     assignment('A', phase: 'ongoing'),
