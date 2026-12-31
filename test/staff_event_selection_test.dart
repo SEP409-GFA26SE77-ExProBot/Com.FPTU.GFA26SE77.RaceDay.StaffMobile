@@ -47,6 +47,9 @@ class _Repository implements CheckInRepository {
   @override
   Future<Uint8List> kitPhotoBytes(String registrationId) =>
       throw UnimplementedError();
+  @override
+  Future<Uint8List> identityPhotoBytes(String registrationId) =>
+      throw UnimplementedError();
 
   List<StaffAssignment> rows = [
     assignment('A', phase: 'ongoing'),
@@ -643,7 +646,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(paths.last, contains('/B/'));
       paths.clear();
-      await tester.tap(find.byTooltip('Chọn giải'));
+      await tester.tap(find.byTooltip('Mở menu RaceDay'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Chọn giải khác'));
       await tester.pumpAndSettle();
       expect(paths, isEmpty);
       expect(find.text('Giải được phân công'), findsOneWidget);

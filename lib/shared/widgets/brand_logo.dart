@@ -37,7 +37,7 @@ class BrandLogo extends StatelessWidget {
                     fontSize: fontSize,
                     fontWeight: FontWeight.w800,
                     fontStyle: FontStyle.italic,
-                    color: const Color(0xFF1E293B),
+                    color: AppColors.textPrimary,
                     letterSpacing: -0.5,
                   ),
                 ),

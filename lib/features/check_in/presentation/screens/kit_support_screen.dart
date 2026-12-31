@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import '../../../../core/constants/app_colors.dart';
 import '../../../../core/errors/app_exceptions.dart';
 import '../../../../shared/widgets/staff_layout.dart';
 import '../../../../shared/widgets/status_panel.dart';
@@ -234,26 +235,38 @@ class _KitSupportScreenState extends State<KitSupportScreen> {
               prefixIcon: Icon(Icons.search),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: loading || !valid ? null : _scan,
             icon: const Icon(Icons.qr_code_scanner),
             label: const Text('Quét QR tìm yêu cầu'),
           ),
-          if (loading) const LinearProgressIndicator(),
+          if (loading)
+            const Padding(
+              padding: EdgeInsets.only(top: 12),
+              child: LinearProgressIndicator(),
+            ),
           if (error != null)
-            StatusPanel(
-              message: error!,
-              icon: Icons.error_outline,
-              action: TextButton(
-                onPressed: loading ? null : _load,
-                child: const Text('Tải lại'),
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: StatusPanel(
+                message: error!,
+                icon: Icons.error_outline,
+                color: AppColors.error,
+                action: TextButton(
+                  onPressed: loading ? null : _load,
+                  child: const Text('Tải lại'),
+                ),
               ),
             ),
           if (!loading && error == null && visible.isEmpty)
             const Padding(
               padding: EdgeInsets.all(24),
-              child: Text('Không có yêu cầu phù hợp. Kéo xuống để làm mới.'),
+              child: Text(
+                'Không có yêu cầu phù hợp. Kéo xuống để làm mới.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textMuted),
+              ),
             ),
           for (final row in visible)
             Card(
@@ -261,7 +274,10 @@ class _KitSupportScreenState extends State<KitSupportScreen> {
               child: ListTile(
                 contentPadding: const EdgeInsets.all(16),
                 isThreeLine: true,
-                title: Text('BIB ${row['bibNumber']} · ${row['fullName']}'),
+                title: Text(
+                  'BIB ${row['bibNumber']} · ${row['fullName']}',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
                 subtitle: Text(
                   '${row['distanceLabel'] ?? ''}\nGửi lúc ${_time(row['reportedAtUtc'])}\n${row['note'] ?? 'Không có ghi chú'}',
                 ),
@@ -381,16 +397,21 @@ class _KitSupportDialogState extends State<_KitSupportDialog> {
             children: [
               Text(
                 'BIB ${widget.row['bibNumber']} · ${widget.row['fullName']}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
+              const SizedBox(height: 8),
               Text('Gửi lúc ${_time(widget.row['reportedAtUtc'])}'),
               Text('Runner báo: ${widget.row['note'] ?? 'Chưa nhận được kit'}'),
               const SizedBox(height: 12),
               Text(
                 'Lần trao kit ban đầu: ${_time(widget.row['kitCollectedAtUtc'])}',
               ),
-              if (widget.row['hasKitPhoto'] == true)
-                TextButton.icon(
+              if (widget.row['hasKitPhoto'] == true) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
                   onPressed: sending
                       ? null
                       : () => _viewPhoto(
@@ -401,6 +422,7 @@ class _KitSupportDialogState extends State<_KitSupportDialog> {
                   icon: const Icon(Icons.photo_outlined),
                   label: const Text('Xem ảnh xác nhận'),
                 ),
+              ],
               if (resolved) ...[
                 Text(kitSupportOutcomes[widget.row['outcome']] ?? 'Đã xử lý'),
                 Text(widget.row['resolutionNote'] as String? ?? ''),
@@ -461,8 +483,11 @@ class _KitSupportDialogState extends State<_KitSupportDialog> {
                   const Text(
                     'Chụp kit/vật phẩm bổ sung và BIB; tránh chụp CCCD hoặc mã QR. Ảnh mới được lưu cùng lịch sử, tối đa 2 MB.',
                   ),
-                  if (photo != null)
+                  const SizedBox(height: 12),
+                  if (photo != null) ...[
                     Image.memory(photo!, height: 140, fit: BoxFit.contain),
+                    const SizedBox(height: 12),
+                  ],
                   OutlinedButton.icon(
                     onPressed: sending || capturing ? null : _capture,
                     icon: const Icon(Icons.photo_camera_outlined),
@@ -477,9 +502,13 @@ class _KitSupportDialogState extends State<_KitSupportDialog> {
                 ],
               ],
               if (error != null)
-                Text(
-                  error!,
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: StatusPanel(
+                    message: error!,
+                    icon: Icons.error_outline,
+                    color: AppColors.error,
+                  ),
                 ),
             ],
           ),

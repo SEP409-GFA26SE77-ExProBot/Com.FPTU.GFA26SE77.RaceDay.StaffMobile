@@ -63,12 +63,12 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFFCBD5E1)),
+                style: const TextStyle(color: Color(0xFFD5DCDC)),
               ),
             ),
             Expanded(
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(12),
                 child: MobileScanner(
                   key: ValueKey(_attempt),
                   onDetect: widget.onDetect,
@@ -87,7 +87,7 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                           Align(
                             alignment: Alignment.bottomCenter,
                             child: ColoredBox(
-                              color: const Color(0xD90F172A),
+                              color: const Color(0xD91F2F2F),
                               child: Padding(
                                 padding: const EdgeInsets.fromLTRB(
                                   16,
@@ -101,7 +101,7 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                                     widget.guidance,
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
-                                      color: Color(0xFFCBD5E1),
+                                      color: Color(0xFFD5DCDC),
                                       height: 1.4,
                                     ),
                                   ),
@@ -153,7 +153,7 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
             if (widget.error case final error?)
               Material(
                 color: AppColors.errorBg,
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(12),
                 child: StatusPanel(
                   message: error,
                   icon: Icons.error_outline,
@@ -161,9 +161,14 @@ class _StaffScannerPageState extends State<StaffScannerPage> {
                 ),
               ),
             if (widget.backLabel case final label?)
-              TextButton(
+              OutlinedButton(
                 onPressed: widget.onBack ?? () => Navigator.of(context).pop(),
-                style: TextButton.styleFrom(foregroundColor: Colors.white),
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(240, 48),
+                  backgroundColor: Colors.transparent,
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white),
+                ),
                 child: Text(label),
               ),
           ],
@@ -192,7 +197,7 @@ class _ScanFrame extends CustomPainter {
         ..fillType = PathFillType.evenOdd
         ..addRect(Offset.zero & size)
         ..addRRect(opening),
-      Paint()..color = const Color(0x660F172A),
+      Paint()..color = const Color(0x661F2F2F),
     );
     canvas.drawRRect(
       opening,

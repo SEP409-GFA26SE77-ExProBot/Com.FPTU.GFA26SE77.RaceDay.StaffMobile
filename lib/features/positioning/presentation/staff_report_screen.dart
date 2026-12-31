@@ -291,45 +291,27 @@ class _StaffReportScreenState extends State<StaffReportScreen> {
           ),
         ],
       ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          color: AppColors.surface,
-          border: Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-          child: Align(
-            heightFactor: 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 688),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_error case final error?) ...[
-                    StatusPanel(
-                      message: error,
-                      icon: Icons.error_outline,
-                      color: AppColors.error,
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  FilledButton.icon(
-                    onPressed: _sending ? null : _submit,
-                    icon: _sending
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.send),
-                    label: Text(_sending ? 'Đang gửi…' : 'Gửi báo cáo'),
-                  ),
-                ],
-              ),
+      bottomNavigationBar: StaffActionBar(
+        children: [
+          if (_error case final error?) ...[
+            StatusPanel(
+              message: error,
+              icon: Icons.error_outline,
+              color: AppColors.error,
             ),
+            const SizedBox(height: 8),
+          ],
+          FilledButton.icon(
+            onPressed: _sending ? null : _submit,
+            icon: _sending
+                ? const SizedBox.square(
+                    dimension: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.send),
+            label: Text(_sending ? 'Đang gửi…' : 'Gửi báo cáo'),
           ),
-        ),
+        ],
       ),
     );
   }

@@ -30,6 +30,7 @@ class PhotoAnalyticsScreen extends StatefulWidget {
 class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     with WidgetsBindingObserver {
   List<StaffAssignment> _assignments = [];
+  final _scaffold = GlobalKey<ScaffoldState>();
   StaffAssignment? _selected;
   PhotoAnalytics? _stats;
   bool _loading = false;
@@ -129,9 +130,17 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
     return PopScope(
       canPop: selected == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && selected != null) _clearSelection();
+        if (didPop) return;
+        // Menu đang mở thì nút quay lại của điện thoại chỉ đóng menu.
+        final scaffold = _scaffold.currentState;
+        if (scaffold != null && scaffold.isDrawerOpen) {
+          scaffold.closeDrawer();
+        } else {
+          _clearSelection();
+        }
       },
       child: WorkspaceScaffold(
+        scaffoldKey: _scaffold,
         title: 'Photographer',
         user: widget.user,
         assignments: _assignments,
@@ -182,30 +191,18 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
         else if (stats != null) ...[
           StaffSection(
             children: [
-              Row(
-                children: [
-                  const CircleAvatar(
-                    backgroundColor: AppColors.primaryLight,
-                    foregroundColor: AppColors.primaryDark,
-                    child: Icon(Icons.photo_library_outlined),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Tổng số ảnh',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${stats.total}',
-                    style: const TextStyle(
-                      fontSize: 26,
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.primaryDark,
-                    ),
-                  ),
-                ],
+              const Text(
+                'Tổng số ảnh',
+                style: TextStyle(color: AppColors.textMuted),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${stats.total}',
+                style: const TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                ),
               ),
             ],
           ),
@@ -214,23 +211,28 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
             title: 'Trạng thái ảnh',
             rows: [
               for (final bucket in PhotoBucket.values)
-                (bucket.label, '${stats.count(bucket)}'),
+                (bucket.label, '${stats.count(bucket)}', _bucketColor(bucket)),
             ],
           ),
           const SizedBox(height: 12),
           _StatsCard(
             title: 'Chất lượng OCR (ước lượng)',
             rows: [
-              ('Số ảnh đã xử lý', '${stats.processed}'),
+              ('Số ảnh đã xử lý', '${stats.processed}', null),
               for (final bucket in [
                 PhotoBucket.matched,
                 PhotoBucket.review,
                 PhotoBucket.discarded,
               ])
-                (bucket.label, '${stats.ocrRate(bucket).toStringAsFixed(1)}%'),
+                (
+                  bucket.label,
+                  '${stats.ocrRate(bucket).toStringAsFixed(1)}%',
+                  _bucketColor(bucket),
+                ),
               (
                 'Độ chính xác ước tính',
                 '${stats.estimatedPrecision.toStringAsFixed(1)}%',
+                null,
               ),
             ],
           ),
@@ -240,9 +242,19 @@ class _PhotoAnalyticsScreenState extends State<PhotoAnalyticsScreen>
   }
 }
 
+Color _bucketColor(PhotoBucket bucket) => switch (bucket) {
+  PhotoBucket.pending => AppColors.textHint,
+  PhotoBucket.queue => AppColors.dataAmber,
+  PhotoBucket.matched => AppColors.dataBlue,
+  PhotoBucket.ready => AppColors.dataPurple,
+  PhotoBucket.published => AppColors.success,
+  PhotoBucket.review => AppColors.dataPink,
+  PhotoBucket.discarded => AppColors.error,
+};
+
 class _StatsCard extends StatelessWidget {
   final String title;
-  final List<(String, String)> rows;
+  final List<(String, String, Color?)> rows;
 
   const _StatsCard({required this.title, required this.rows});
 
@@ -250,12 +262,16 @@ class _StatsCard extends StatelessWidget {
   Widget build(BuildContext context) => StaffSection(
     title: title,
     children: [
-      for (final (index, (label, value)) in rows.indexed) ...[
+      for (final (index, (label, value, color)) in rows.indexed) ...[
         if (index > 0) const Divider(height: 16),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
             children: [
+              if (color != null) ...[
+                StaffDot(color),
+                const SizedBox(width: 10),
+              ],
               Expanded(
                 child: Text(
                   label,
@@ -263,7 +279,14 @@ class _StatsCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 12),
-              StaffTag(value, color: AppColors.textPrimary),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: AppColors.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
         ),

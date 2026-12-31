@@ -9,7 +9,7 @@
 
 ## Các bước trên thiết bị
 
-1. Đăng nhập Race-staff → hiện **Giải được phân công**, chưa tải danh sách runner. Nhấn **Vào check-in** tại giải A; kiểm tra đúng quầy/trạm và danh sách chỉ chứa runner confirmed. Nhấn quay lại để chọn giải B. Chỉ có một giải vẫn cần chọn; không có phân công thì hiện hướng dẫn liên hệ BTC.
+1. Đăng nhập Race-staff → hiện **Giải được phân công**, chưa tải danh sách runner. Nhấn **Vào check-in** tại giải A; kiểm tra đúng quầy/trạm và danh sách chỉ chứa runner confirmed. Mở menu RaceDay → **Chọn giải khác** để chọn giải B. Chỉ có một giải vẫn cần chọn; không có phân công thì hiện hướng dẫn liên hệ BTC.
 2. Mở vé runner trên RunnerMobile → quét từ StaffMobile → thẻ đối chiếu tự vào tầm nhìn với BIB, tên, cự ly và CCCD. Nhấn Huỷ → không đổi trạng thái. Quét lại và nhấn “Xác nhận check-in” → hiện thành công và nút “Quét vé tiếp theo”.
 3. Làm mới trang scan-qr UserWeb hoặc chi tiết vé RunnerMobile → cùng checkedInAtUtc.
 4. Quét lại cùng vé → đã check-in trước đó; thời điểm không đổi. Kiểm tra trạng thái kit và nút “Quét vé tiếp theo”. Mở camera rồi quay lại → vẫn thấy vé vừa đối chiếu.

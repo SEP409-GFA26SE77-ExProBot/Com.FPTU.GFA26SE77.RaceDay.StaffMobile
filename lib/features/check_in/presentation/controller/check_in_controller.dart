@@ -234,6 +234,7 @@ class CheckInController extends ChangeNotifier {
     }
   }
 
+  /// Quét QR hay tra BIB / CCCD đều chỉ mở khung đối chiếu; [verify] mới ghi check-in.
   Future<CheckInPreview?> submit(
     String value, {
     required bool fromQr,
@@ -278,24 +279,6 @@ class CheckInController extends ChangeNotifier {
       busy = false;
       notifyListeners();
     }
-  }
-
-  /// Quét QR vé là check-in luôn, staff không phải bấm xác nhận. Vẫn dừng ở bước đối chiếu khi
-  /// QR chỉ chứa số BIB, vé đã check-in / đang chờ đồng bộ, hoặc máy chủ từ chối.
-  Future<void> scan(String raw) async {
-    final runner = await submit(raw, fromQr: true);
-    if (runner == null ||
-        runner.checkedIn ||
-        !runner.canConfirmPresence ||
-        _previewInput?.qrPayload == null ||
-        pending.any(
-          (p) =>
-              p.eventId == runner.eventId &&
-              p.registrationId == runner.registrationId,
-        )) {
-      return;
-    }
-    await verify();
   }
 
   Future<CheckInResult?> verify() async {

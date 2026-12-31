@@ -19,7 +19,7 @@ class CustomButton extends StatelessWidget {
     this.backgroundColor = AppColors.primaryDark,
     this.textColor = Colors.white,
     this.height = 52,
-    this.borderRadius = 12,
+    this.borderRadius = 10,
     this.icon,
   });
 
@@ -37,7 +37,9 @@ class CustomButton extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(borderRadius),
           ),
-          disabledBackgroundColor: backgroundColor.withValues(alpha: 0.6),
+          disabledBackgroundColor: isLoading
+              ? backgroundColor
+              : backgroundColor.withValues(alpha: 0.6),
         ),
         child: isLoading
             ? const SizedBox(

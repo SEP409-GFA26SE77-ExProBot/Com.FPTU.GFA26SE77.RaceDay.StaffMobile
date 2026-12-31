@@ -91,11 +91,12 @@ class StaffEventSelection extends StatelessWidget {
             message:
                 'Mất kết nối. Đang hiển thị các phân công đã lưu trên máy.',
             icon: Icons.wifi_off,
+            color: AppColors.warning,
           ),
           const SizedBox(height: 12),
         ],
         if (selectionNotice case final notice?) ...[
-          StatusPanel(message: notice, icon: Icons.event_busy_outlined),
+          StatusPanel(message: notice, icon: Icons.event_busy_outlined, color: AppColors.warning),
           const SizedBox(height: 12),
         ],
         if (!busy && error == null && assignments.isEmpty)
@@ -128,7 +129,7 @@ class StaffEventSelection extends StatelessWidget {
                     children: [
                       StaffTag(
                         assignment.roleLabel,
-                        color: AppColors.primaryDark,
+                        color: AppColors.textSecondary,
                       ),
                     ],
                   ),

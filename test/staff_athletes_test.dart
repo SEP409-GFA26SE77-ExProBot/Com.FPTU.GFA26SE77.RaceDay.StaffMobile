@@ -430,6 +430,11 @@ void main() {
       await tester.pumpAndSettle();
       await tap(tester, find.text('Vào check-in'));
       await tap(tester, find.byTooltip('Mở menu RaceDay'));
+      bool isOpen(String label) => tester
+          .widget<ListTile>(find.widgetWithText(ListTile, label))
+          .selected;
+      expect(isOpen('Check-in runner'), isTrue);
+      expect(isOpen('Danh sách VĐV'), isFalse);
       final roster = find.descendant(
         of: find.byType(Drawer),
         matching: find.text('Danh sách VĐV'),
@@ -448,6 +453,8 @@ void main() {
         'E',
       );
       await tap(tester, find.byTooltip('Mở menu RaceDay'));
+      expect(isOpen('Check-in runner'), isFalse);
+      expect(isOpen('Danh sách VĐV'), isTrue);
       final checkIn = find.descendant(
         of: find.byType(Drawer),
         matching: find.text('Check-in runner'),

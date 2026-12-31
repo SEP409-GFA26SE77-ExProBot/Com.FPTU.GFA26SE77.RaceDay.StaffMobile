@@ -5,8 +5,39 @@ import 'package:staff_mobile/features/authentication/domain/entities/user_entity
 import 'package:staff_mobile/features/check_in/domain/check_in_models.dart';
 import 'package:staff_mobile/features/staff/presentation/screens/staff_profile_screen.dart';
 import 'package:staff_mobile/shared/widgets/workspace_scaffold.dart';
+import 'duty_fixture.dart';
 
 void main() {
+  testWidgets('Another event cannot be chosen while loading', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.lightTheme,
+        home: WorkspaceScaffold(
+          title: 'Race-staff',
+          user: const UserEntity(
+            username: 'staff',
+            role: 'Race-staff',
+            token: 'test',
+          ),
+          selectedEventId: 'A',
+          tracking: dutyTrackingFixture(),
+          onLogout: null,
+          body: const SizedBox(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mở menu RaceDay'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ListTile>(find.widgetWithText(ListTile, 'Chọn giải khác'))
+          .enabled,
+      isFalse,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   for (final role in ['Race-staff', 'Photographer']) {
     for (final width in [320.0, 768.0]) {
       testWidgets('$role navigation at width $width', (tester) async {
@@ -73,6 +104,7 @@ void main() {
         await tester.tap(find.text('Vào giải'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Mở menu RaceDay'), findsOneWidget);
+        expect(find.byIcon(Icons.arrow_back), findsNothing);
         expect(find.byTooltip('Báo cáo sự cố'), findsOneWidget);
         await tester.tap(find.byTooltip('Mở menu RaceDay'));
         await tester.pumpAndSettle();
@@ -91,7 +123,9 @@ void main() {
         );
         await tester.pageBack();
         await tester.pumpAndSettle();
-        await tester.tap(find.byTooltip('Chọn giải'));
+        await tester.tap(find.byTooltip('Mở menu RaceDay'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Chọn giải khác'));
         await tester.pumpAndSettle();
         expect(find.byTooltip('Mở menu RaceDay'), findsNothing);
         expect(tester.widget<Scaffold>(find.byType(Scaffold)).drawer, isNull);

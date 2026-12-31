@@ -105,6 +105,12 @@ class CheckInRemoteDataSource {
     token: await _token(),
   );
 
+  Future<Uint8List> identityPhoto(String registrationId) async => client
+      .imageBytes(
+        ApiEndpoints.identityPhoto(registrationId),
+        token: await _token(),
+      );
+
   Future<List<Json>> kitSupport(String eventId) async {
     final data = await client.get(
       '${ApiEndpoints.baseUrl}/api/v1/event/kit-support?eventId=${Uri.encodeComponent(eventId)}',

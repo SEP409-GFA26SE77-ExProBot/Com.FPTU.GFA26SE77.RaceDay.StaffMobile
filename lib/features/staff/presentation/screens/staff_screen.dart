@@ -43,6 +43,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
   bool _showAthletes = false;
   bool _showKitSupport = false;
   bool _staffCheckedIn = false;
+  final _scaffold = GlobalKey<ScaffoldState>();
 
   @override
   void initState() {
@@ -103,7 +104,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
         builder: (ctx) => AlertDialog(
           scrollable: true,
           icon: const Icon(Icons.cloud_upload_outlined),
-          iconColor: AppColors.primaryDark,
+          iconColor: AppColors.warning,
           title: const Text('Còn lượt chờ đồng bộ'),
           content: Text(
             '$count lượt vẫn được giữ trên máy và chỉ đồng bộ khi đăng nhập lại đúng tài khoản này.',
@@ -173,9 +174,17 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
         return PopScope(
           canPop: selected == null,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop) controller.clearSelection();
+            if (didPop) return;
+            // Menu đang mở thì nút quay lại của điện thoại chỉ đóng menu.
+            final scaffold = _scaffold.currentState;
+            if (scaffold != null && scaffold.isDrawerOpen) {
+              scaffold.closeDrawer();
+            } else {
+              controller.clearSelection();
+            }
           },
           child: WorkspaceScaffold(
+            scaffoldKey: _scaffold,
             title: 'Staff',
             user: widget.user,
             tracking: widget.tracking,
@@ -190,6 +199,11 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
             },
             assignments: controller.assignments,
             selectedEventId: selected?.eventId,
+            page: _showKitSupport
+                ? WorkspacePage.kitSupport
+                : _showAthletes
+                ? WorkspacePage.athletes
+                : WorkspacePage.checkIn,
             onRefresh: controller.busy || controller.kitBusy != null
                 ? null
                 : controller.refresh,
@@ -223,6 +237,7 @@ class _StaffScreenState extends State<StaffScreen> with WidgetsBindingObserver {
                   message:
                       '${controller.pending.length} lượt chưa được máy chủ xác nhận. Tự đồng bộ khi kết nối lại.',
                   icon: Icons.cloud_upload_outlined,
+                  color: AppColors.warning,
                   action: TextButton(
                     onPressed: controller.busy ? null : controller.refresh,
                     child: const Text('Đồng bộ ngay'),

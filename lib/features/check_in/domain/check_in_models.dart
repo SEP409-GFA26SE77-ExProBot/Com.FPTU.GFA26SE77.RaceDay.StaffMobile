@@ -104,6 +104,22 @@ class CheckInPreview extends CheckInEntry {
   String get eventId => data['eventId'] as String;
   String? get idNumber => data['idNumber'] as String?;
   bool get fromCache => data['fromCache'] == true;
+  bool get isPassport => data['identityDocumentType'] == 'passport';
+
+  /// «01/01/2000 · Nam»; rỗng khi lấy từ danh sách đã lưu trên máy.
+  String get birthAndGender {
+    final birth = (data['dateOfBirth'] as String? ?? '').split('T').first;
+    final gender = data['gender'] as String? ?? '';
+    return [
+      birth.split('-').reversed.join('/'),
+      const {
+            'male': 'Nam',
+            'female': 'Nữ',
+            'other': 'Khác',
+          }[gender.toLowerCase()] ??
+          gender,
+    ].where((part) => part.isNotEmpty).join(' · ');
+  }
 }
 
 class CheckInResult extends CheckInEntry {
@@ -118,14 +134,15 @@ class CheckInResult extends CheckInEntry {
   String? get proxyName => data['proxyName'] as String?;
   String? get proxyIdNumberLast4 => data['proxyIdNumberLast4'] as String?;
 
-  /// "Áo Áo thun · size M · Đỏ" hoặc null khi đăng ký không có thông tin áo.
+  /// "Áo thun · size M · Đỏ" hoặc null khi đăng ký không có thông tin áo.
   String? get shirtLine {
     final parts = [
       shirtType,
       if (shirtSize != null && shirtSize!.isNotEmpty) 'size $shirtSize',
       shirtColor,
-    ].whereType<String>().where((s) => s.isNotEmpty).toList();
-    return parts.isEmpty ? null : 'Áo ${parts.join(' · ')}';
+    ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+    if (parts.isEmpty) return null;
+    return parts.startsWith('Áo') ? parts : 'Áo $parts';
   }
 
   @override
