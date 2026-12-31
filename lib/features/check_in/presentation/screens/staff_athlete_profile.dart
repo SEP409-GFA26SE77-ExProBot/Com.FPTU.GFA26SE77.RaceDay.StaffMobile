@@ -115,22 +115,30 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           spacing: 12,
           children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  detail?['runnerName'] as String? ?? widget.athlete.fullName,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
-                ),
-                Text(
-                  'BIB ${widget.athlete.bib.isEmpty ? "—" : widget.athlete.bib} · ${widget.athlete.distance}',
-                ),
-                StaffTag(
-                  staffAthleteStatus(profile['status'] as String?),
-                  color: AppColors.textSecondary,
+                StaffBib(widget.athlete.bib, large: true),
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      detail?['runnerName'] as String? ??
+                          widget.athlete.fullName,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(widget.athlete.distance),
+                    StaffTag(
+                      staffAthleteStatus(profile['status'] as String?),
+                      color: AppColors.textSecondary,
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -260,23 +268,6 @@ class _StaffAthleteProfileState extends State<StaffAthleteProfile> {
                 _field('Màu áo', profile['shirtColor']),
               ],
             ),
-            if (detail != null)
-              StaffSection(
-                title: 'Đăng ký và cam kết',
-                children: [
-                  _field('Mã đăng ký', detail['registrationId']),
-                  _field(
-                    'Miễn trừ trách nhiệm',
-                    detail['waiverAccepted'] == true
-                        ? 'Đã đồng ý'
-                        : 'Chưa đồng ý',
-                  ),
-                  _field(
-                    'Thời điểm đồng ý',
-                    _date(detail['waiverAcceptedAtUtc'], time: true),
-                  ),
-                ],
-              ),
           ],
         ),
       );

@@ -272,16 +272,28 @@ class _StaffAthletesScreenState extends State<StaffAthletesScreen> {
                 margin: const EdgeInsets.only(top: 8),
                 child: ListTile(
                   key: ValueKey('athlete:${athlete.id}'),
-                  title: Text(
-                    athlete.fullName,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  title: Row(
+                    spacing: 10,
+                    children: [
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(minWidth: 82),
+                        child: StaffBib(athlete.bib),
+                      ),
+                      Expanded(
+                        child: Text(
+                          athlete.fullName,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                      ),
+                    ],
                   ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     spacing: 6,
                     children: [
-                      Text(
-                        '${athlete.bib.isEmpty ? "Chưa có BIB" : "BIB ${athlete.bib}"} · ${athlete.distance}',
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(athlete.distance),
                       ),
                       Wrap(
                         spacing: 8,
